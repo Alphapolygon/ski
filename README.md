@@ -13,6 +13,11 @@ From the repository root, run `node server.js` with Node.js 22 or later. Open [L
 | Flip, grab, split, cork | Tap a trick | A, S, D, F |
 | Pitch skis forward | Tap Land in flight | Tap Space in flight |
 | Browse and equip skins | Skins, arrows, Equip | K, left or right, Enter |
+| High scores or submit a landing | Scores or Submit | L |
+| Enter initials and post | Letter arrows, Post Score | Type three letters, Enter |
+| World or current country | World or country name | W or C |
+| Change period or ranking | All Time or Points | T or H |
+| Change page or return | Arrows or Back | Left or right, Esc |
 | Pause or resume | Pause or Resume | P or Esc |
 | Instructions | Controls | H on the title screen |
 | Sound | Speaker on the menu or pause screen | M |
@@ -33,6 +38,12 @@ Start as the Elf. A personal best of 500 unlocks Santa, 3,000 unlocks Reindeer a
 
 The repository root is a static site. It includes `.nojekyll` and uses relative paths throughout, including the [art assets](ART.md). The server supports both `/` and `/ski/` for local checks. If publishing later, select the main branch and root directory as the Pages source. No server, API key or build workflow is required on the host.
 
+## World and country high scores
+
+Follow the [Cloudflare setup guide](CLOUDFLARE.md) for the optional Worker and D1 database. Each board shows the best 100 players and your own rank. Choose points or altitude and all time or this week. Cloudflare estimates country from the connection when you post. Players without a known country still qualify for World.
+
+Only a successful landing can be submitted. The Worker replays the controls and calculates points and altitude. Your initials, country, outfit, points and altitude are public when you post. Your browser remembers your player identity and initials. Local bests and outfit unlocks work offline.
+
 ## Rendering and tests
 
 The game uses a 480-pixel-high world with a portrait play area. The surrounding scenery fills wider screens. The ramp and landing hill share one coordinate system. The camera follows part of the fall, leaving the skier free to accelerate down and across the frame. The simulation runs in steps of at most 1/120 second and resolves takeoff and touchdown within a step.
@@ -41,4 +52,4 @@ The game caches the ramp, scenery and lettering. When you equip a skin, `skier.j
 
 Canvas 2D draws the pixel layers. WebGPU composites the frame and instanced lights with a WGSL shader. A Canvas fallback handles unavailable adapters and device loss. The light kernel in `light.js` adapts the supplied PyTorch example. It joins rays at doubling lengths, applies the angular cone weights and accumulates the emission gradient in reverse along both axes. It runs once at startup for a small emitter. The game reuses the result for glows, so it does not recalculate visibility across the whole scene every frame.
 
-Run `node --test tests/*.test.js` to check launch timing, a full moon run, camera motion, pose changes, manual landing, trick input, crash penalties, skin unlocks and light propagation.
+Run `node --test tests/*.test.js` on Node.js 22.13 or newer to check physics, animation, lighting, replay validation and rankings against an in-memory SQLite database.

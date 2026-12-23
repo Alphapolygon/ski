@@ -6,7 +6,9 @@ import {skins,available,rewards} from './skins.js'
 import {spriteSheet} from './skier.js'
 import {course} from './course.js'
 import {courseView} from './terrain.js'
-import {Run,tricks,actionCooldown} from './run.js'
+import {tricks,actionCooldown} from './run.js'
+import {RecordedRun} from './replay.js'
+import {Scores} from './scores.js'
 import {play,audio,motionSound} from './audio.js'
 import {text,ice} from './pixels.js'
 
@@ -31,6 +33,10 @@ let skin=load('skin')
 if(!available(skin,best)) skin=0
 let preview=skin,skier=spriteSheet(skin)
 let mode='home',r,record,message='',expires=0,t=0,last=0,lastDraw=0,layout='',held=null
+const scores=new Scores(status,()=>{
+  mode=scores.run?'game':'home'
+  status.textContent=scores.run?.result||'Main menu'
+})
 function resize(){
   const ratio=main.clientWidth/main.clientHeight
   const w=Math.min(1280,Math.max(218,Math.round(ratio*240)*2))
@@ -63,7 +69,7 @@ let startKey=null,startTime=0
 function start(key) {
   startKey=typeof key==='string'?key:null
   startTime=t
-  r=new Run(event)
+  r=new RecordedRun(event)
   mode='game'
   message=''
   status.textContent='Tap Skate or Space for speed. Hold and release on the gold ramp to jump.'
@@ -97,9 +103,14 @@ function press(id) {
 }
 function act(name,id) {
   audio(sound)
+  if(name==='sound') {toggle();return}
+  if(mode==='scores'){
+    play('tap')
+    scores.action(name)
+    return
+  }
   if(name==='go') {press(id);return}
   if(typeof name==='number') {r.trick(name);return}
-  if(name==='sound') {toggle();return}
   if(name==='equip') {
     if(!available(preview,best)) return
     skin=preview
@@ -111,6 +122,10 @@ function act(name,id) {
     return
   }
   play('tap')
+  if(name==='scores'){
+    scores.open(mode==='game'?r:null,skin)
+    mode='scores'
+  }
   if(name==='skins') {
     preview=mode==='game'&&r.rewards?.length?skins.indexOf(r.rewards.at(-1)):skin
     mode='skins'
@@ -132,7 +147,7 @@ function controls() {
   // Keep the action button mounted while held. The same hit target serves
   // the inrun and the whole flight, independent of proximity to the ground.
   const approach=phase==='ready'||phase==='ski'
-  const state=mode+(approach?r.actionLabel:phase)+(mode==='skins'?preview:'')
+  const state=mode+(approach?r.actionLabel:phase)+(mode==='skins'?preview:mode==='scores'?scores.layout:'')
   if(state===layout) return
   const action=layout&&(approach||phase==='air')&&main.querySelector('[data-action]')
   if(action) {
@@ -168,10 +183,12 @@ function controls() {
     main.appendChild(b)
   }
   if(mode==='home') {
-    add('start','Play',m,334,172,49)
-    add('skins','Skins',m,385,172,44)
-    add('guide','Controls',m,431,172,42)
+    add('start','Play',m,321,172,44)
+    add('scores','High scores',m,365,172,40)
+    add('skins','Skins',m,405,172,40)
+    add('guide','Controls',m,445,172,40)
   }
+  if(mode==='scores') scores.controls(add,m)
   if(mode==='skins') {
     add('prev','Previous skin',m-78,199,44,58)
     add('next','Next skin',m+78,199,44,58)
@@ -189,9 +206,10 @@ function controls() {
   }
   if(mode!=='game') add('sound',sound?'Mute':'Enable sound',w-25,25,46,46)
   else if(phase==='results') {
-    add('start','Try again',m,313,172,44)
-    add('home','Menu',m-44,365,84,44)
-    add('skins','Skins',m+44,365,84,44)
+    add('start','Try again',m,305,172,37)
+    add('scores',r.score&&!r.posted?'Submit score':'High scores',m,342,172,37)
+    add('home','Menu',m-44,379,84,37)
+    add('skins','Skins',m+44,379,84,37)
   } else {
     add('pause','Pause',m+86,28,44,48)
     if(approach||phase==='air') {
@@ -216,6 +234,8 @@ window.addEventListener('keydown',e=>{
   e.preventDefault()
   touch=false
   audio(sound)
+  if(mode==='scores') return scores.key(k)
+  if(k==='KeyL'&&(mode==='home'||(mode==='game'&&r.phase==='results'))) return act('scores')
   if(k==='KeyM') return toggle()
   if(k==='Escape'||k==='KeyP') {
     if(mode==='guide'||mode==='skins'||(mode==='game'&&r.phase==='results')) mode='home'
@@ -257,7 +277,7 @@ function frame(now) {
   // Process input and movement at the display cadence even on frames
   // where we can skip the canvas upload. Keep active play at 60–90 Hz
   // on common 60/90/120/144/165 Hz screens.
-  if(mode==='game') for(let remaining=dt;remaining>1e-10;remaining-=1/120) r.tick(Math.min(remaining,1/120))
+  if(mode==='game') r.advance(dt)
   const active=mode==='game'&&r.phase!=='ready'&&r.phase!=='results'
   if(lastDraw&&now>lastDraw&&now-lastDraw<(active?10.5:30)&&layout) {
     requestAnimationFrame(frame)
@@ -267,13 +287,14 @@ function frame(now) {
   motionSound(mode==='game'?r:null)
   if(t>expires) message=''
   const c=render.ctx,w=c.canvas.width,m=w/2
-  const menu=mode==='home'||mode==='guide'||mode==='skins'
+  const menu=mode==='home'||mode==='guide'||mode==='skins'||mode==='scores'
   const view=menu?null:courseView(r,w)
   world(render,t,menu?0:view.sky,menu?Math.sin(t*.29)*10:r.travel,menu,view?.rise)
   if(menu) {
     snow(c,t)
     lights(render,t)
     if(mode==='home') title(render,t,hero,best,skin)
+    else if(mode==='scores') scores.draw(c,t)
     else if(mode==='skins') wardrobe(c,t,hero,best,skin,preview)
     else guide(c,touch)
   } else {

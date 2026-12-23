@@ -105,10 +105,11 @@ function results(c,m,r,record) {
     const label=r.rewards.length===1?r.rewards[0].name+' UNLOCKED':r.rewards.length+' SKINS UNLOCKED'
     text(c,label,m,275,1,ice)
   } else if(r.nextSkin) text(c,r.nextSkin.name+' AT '+r.nextSkin.goal+' PTS',m,275,1,ice)
-  button(c,m,313,162,32,'TRY AGAIN','yellow')
-  button(c,m-44,365,74,31,'MENU','green')
-  button(c,m+44,365,74,31,'SKINS','red')
-  if(r.rewards.length) star(c,m+78,350,5,gold)
+  button(c,m,305,162,27,'TRY AGAIN','yellow')
+  button(c,m,342,162,27,crash||r.posted?'SCORES':'SUBMIT','blue','cup')
+  button(c,m-44,379,74,27,'MENU','green')
+  button(c,m+44,379,74,27,'SKINS','red')
+  if(r.rewards.length) star(c,m+78,365,5,gold)
 }
 export function course(render,t,r,touch,msg,record,skier,view) {
   const c=render.ctx,w=c.canvas.width,m=Math.round(w/2)

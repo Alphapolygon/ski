@@ -15,7 +15,7 @@ export function snow(c,t,altitude=0) {
     box(c,px,py,size,size,z>.6?'#ffffffdd':'#b0d7ff9a')
   }
 }
-function trophy(c,x,y) {
+export function trophy(c,x,y) {
   panel(c,x,y,17,9,'#ff912a',2)
   box(c,x+2,y+2,13,5,ink)
   box(c,x+7,y+9,3,6,gold)
@@ -62,6 +62,7 @@ export function button(c,cx,cy,w,h,label,style='blue',icon='',down=false,size=2)
   const ix=Math.floor(cx+gap-label.length*(6*size+(size>=2?1:0))/2)-22
   if(icon==='play') for(let i=0;i<7;i++) box(c,ix+2*i,ty+i+3,2,15-i*2,ink)
   if(icon==='gift') gift(c,ix+8,ty+7,'#05ac7c')
+  if(icon==='cup') trophy(c,ix,ty)
   if(icon==='pad'){
     panel(c,ix-1,ty+1,18,11,'white',2)
     box(c,ix+4,ty+10,7,3,colors[2])
@@ -114,9 +115,10 @@ export function title(render,t,hero,best,skin) {
   trophy(c,17,17)
   text(c,'BEST',41,16,1,gold,'left')
   text(c,String(best).padStart(6,'0'),41,26,1,'#ffffff','left')
-  button(c,m,334,164,40,'PLAY','yellow','play',false,3)
-  button(c,m,385,164,33,'SKINS','red','gift')
-  button(c,m,431,164,31,'CONTROLS','green','pad')
+  button(c,m,321,164,36,'PLAY','yellow','play',false,3)
+  button(c,m,365,164,29,'SCORES','blue','cup')
+  button(c,m,405,164,29,'SKINS','red','gift')
+  button(c,m,445,164,29,'CONTROLS','green','pad')
 }
 export function wardrobe(c,t,hero,best,skin,preview) {
   const m=c.canvas.width/2,{name,goal}=skins[preview]
