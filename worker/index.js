@@ -1,4 +1,5 @@
 import {replayVersion,verifyReplay} from '../replay.js'
+import {configured,issue,validTicket,verifyChallenge} from './protection.js'
 
 const maxBytes=8192
 const weekAt=now=>Math.floor((now+3*86400000)/604800000) // Monday at 00:00 UTC
@@ -51,25 +52,41 @@ const saveBest=`INSERT INTO bests
   WHERE excluded.week>bests.week OR
         (excluded.week=bests.week AND excluded.value>bests.value)`
 
-async function submit(db,player,country,body,now){
+async function submit(env,request,player,country,body,now,reply){
   if(!body||body.version!==replayVersion||typeof body.name!=='string'||
     !/^[A-Z]{3}$/.test(body.name)||!Number.isInteger(body.skin)||body.skin<0||body.skin>3||
-    Object.keys(body).some(k=>!['version','name','skin','inputs'].includes(k))) return null
+    Object.keys(body).some(k=>!['version','name','skin','inputs','ticket','challenge'].includes(k)))
+    return reply({error:'replay'},422)
+  const {ticket,challenge}=body
+  if(!await validTicket(env,player,ticket,now)) return reply({error:'ticket'},410)
+  if(typeof challenge!=='string'||!challenge.length||challenge.length>2048)
+    return reply({error:'challenge'},403)
   const result=verifyReplay(body.inputs)
-  if(!result) return null
-  const {score,peak}=result
+  if(!result) return reply({error:'replay'},422)
+  const {score,peak,durationMs}=result
+  if(now-ticket.start<durationMs) return reply({error:'early'},425)
+  if(!await verifyChallenge(env,request,challenge,ticket.id)) return reply({error:'challenge'},403)
+
+  const db=env.DB
   const digest=await hash(JSON.stringify([body.version,body.inputs]))
-  const ticket=crypto.randomUUID()
-  // D1 batches are transactional. Only the request that inserted the
-  // receipt may update the boards, even if a replay arrives concurrently.
-  const [,,receipt]=await db.batch([
-    db.prepare('INSERT OR IGNORE INTO receipts(digest,player,ticket) VALUES (?,?,?)')
-      .bind(digest,player,ticket),
-    db.prepare(saveBest).bind(weekAt(now),body.name,country,body.skin,score,peak,now,digest,ticket),
-    db.prepare('SELECT player FROM receipts WHERE digest=?').bind(digest)
+  const claim='run:'+ticket.id
+  const attempt=crypto.randomUUID()
+  // Two distinct primary keys in the existing receipts table bind one run
+  // to one replay. Only a fresh pair has this attempt ID. An exact retry
+  // can acknowledge a lost response but cannot write another weekly best.
+  const [,,,receipt]=await db.batch([
+    db.prepare(`INSERT OR IGNORE INTO receipts(digest,player,ticket)
+      SELECT ?,?,? WHERE NOT EXISTS (SELECT 1 FROM receipts WHERE digest=?)`)
+      .bind(claim,player,attempt,digest),
+    db.prepare(`INSERT INTO receipts(digest,player,ticket)
+      SELECT ?,player,ticket FROM receipts WHERE digest=? AND ticket=?`)
+      .bind(digest,claim,attempt),
+    db.prepare(saveBest).bind(weekAt(now),body.name,country,body.skin,score,peak,now,digest,attempt),
+    db.prepare(`SELECT r.player FROM receipts r JOIN receipts t ON t.ticket=r.ticket
+      WHERE r.digest=? AND t.digest=?`).bind(digest,claim)
   ])
-  if(receipt.results[0].player!==player) return {duplicate:true}
-  return {score,peak,country}
+  if(receipt.results[0]?.player!==player) return reply({error:'duplicate'},409)
+  return reply({score,peak,country})
 }
 
 async function standings(db,player,country,query,now){
@@ -103,6 +120,7 @@ async function standings(db,player,country,query,now){
 
 export default {
   async fetch(request,env){
+    const now=Date.now()
     const origin=request.headers.get('Origin')
     if(!env.GAME_ORIGIN||origin!==env.GAME_ORIGIN) return new Response(null,{status:403})
     const headers={
@@ -113,24 +131,24 @@ export default {
     }
     const reply=(data,status=200)=>Response.json(data,{status,headers})
     const url=new URL(request.url)
-    if(url.pathname!=='/scores') return reply({error:'route'},404)
+    const start=url.pathname==='/runs'
+    if(!start&&url.pathname!=='/scores') return reply({error:'route'},404)
     if(request.method==='OPTIONS') return new Response(null,{status:204,headers})
-    if(!['GET','POST'].includes(request.method)) return reply({error:'method'},405)
+    if(request.method!=='POST'&&(start||request.method!=='GET')) return reply({error:'method'},405)
     const token=request.headers.get('Authorization')||''
     if(!/^Bearer [0-9a-f]{64}$/.test(token)) return reply({error:'player'},401)
     const write=request.method==='POST'
     try {
-      const limiter=write?env.POST_LIMIT:env.READ_LIMIT
+      const limiter=start?env.RUN_LIMIT:write?env.POST_LIMIT:env.READ_LIMIT
       const {success}=await limiter.limit({key:request.headers.get('CF-Connecting-IP')||'local'})
       if(!success) return reply({error:'slow'},429)
       const player=await hash(token)
       const country=countryOf(request,env)
-      if(!write) return reply(await standings(env.DB,player,country,url.searchParams,Date.now()))
+      if(!write) return reply(await standings(env.DB,player,country,url.searchParams,now))
+      if(!configured(env)) return reply({error:'unavailable'},503)
+      if(start) return reply(await issue(env,player,now))
       const body=await parseBody(request)
-      const run=await submit(env.DB,player,country,body,Date.now())
-      if(!run) return reply({error:'replay'},422)
-      if(run.duplicate) return reply({error:'duplicate'},409)
-      return reply(run)
+      return await submit(env,request,player,country,body,now,reply)
     } catch {
       return reply({error:'unavailable'},503)
     }

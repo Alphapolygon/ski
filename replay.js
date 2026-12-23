@@ -61,5 +61,5 @@ export function verifyReplay(inputs){
   }
   while(run.phase==='air'&&run.steps<maxTicks) run.step(1)
   if(run.phase!=='finish'||run.landing==='crash'||!run.score) return null
-  return {score:run.score,peak:Math.floor(run.peak)}
+  return {score:run.score,peak:Math.floor(run.peak),durationMs:Math.ceil(run.steps*1000/hz)}
 }

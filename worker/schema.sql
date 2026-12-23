@@ -1,4 +1,5 @@
--- One receipt per verified input stream, without storing the replay itself.
+-- One receipt per verified input stream and one per redeemed run ID.
+-- The ticket column links both rows to a single successful write attempt.
 CREATE TABLE IF NOT EXISTS receipts (
   digest TEXT PRIMARY KEY,
   player TEXT NOT NULL,

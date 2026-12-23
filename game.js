@@ -51,6 +51,7 @@ function announce(value) {
   status.textContent=value
 }
 function event(name) {
+  if(name==='go') r.pass=scores.begin()
   if(name==='finish') {
     record=r.score>best
     r.rewards=rewards(best,r.score)

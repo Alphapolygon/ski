@@ -9,7 +9,17 @@ function arrow(c,x,y,dx,dy){
 
 export function drawEntry(c,t,b){
   const m=c.canvas.width/2
-  sheet(c,'YOUR INITIALS')
+  sheet(c,b.busy?'VERIFICATION':b.locked?'LOCAL SCORE':'YOUR INITIALS')
+  if(b.busy||b.locked){
+    if(b.busy) text(c,'CHECKING'+'.'.repeat(Math.floor(t*4)%4),m,315,1,ice)
+    else {
+      text(c,b.run.score+' PTS',m,171,2,ice)
+      text(c,b.error,m,215,1,'#ff859b')
+      text(c,'LOCAL BEST STILL ENABLED',m,242,1,ice)
+    }
+    button(c,m,366,154,31,'BACK')
+    return
+  }
   text(c,b.run.score+' PTS',m,133,2,ice)
   for(let i=0;i<3;i++){
     const x=m+(i-1)*53
@@ -27,8 +37,7 @@ export function drawEntry(c,t,b){
     text(c,b.local?'LOCAL TEST ONLY':'PUBLIC INITIALS AND COUNTRY',m,270,1,ice)
     text(c,'SCORE / HEIGHT / OUTFIT',m,283,1,ice)
   }
-  if(b.error!=='SCORES NOT CONFIGURED') button(c,m,318,154,31,b.busy?'CHECKING':'POST SCORE',b.busy?'blue':'yellow')
-  else text(c,'BEST SAVED ON DEVICE',m,315,1,ice)
+  button(c,m,318,154,31,'POST SCORE','yellow')
   button(c,m,366,154,31,'BACK')
 }
 

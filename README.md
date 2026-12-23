@@ -42,7 +42,7 @@ The repository root is a static site. It includes `.nojekyll` and uses relative 
 
 Follow the [Cloudflare setup guide](CLOUDFLARE.md) for the optional Worker and D1 database. Each board shows the best 100 players and your own rank. Choose points or altitude and all time or this week. Cloudflare estimates country from the connection when you post. Players without a known country still qualify for World.
 
-Only a successful landing can be submitted. The Worker replays the controls and calculates points and altitude. Your initials, country, outfit, points and altitude are public when you post. Your browser remembers your player identity and initials. Local bests and outfit unlocks work offline.
+The first Skate press requests a five-minute ticket in the background. Only a successful landing can be submitted. When you select Post Score, Cloudflare Turnstile may ask for a quick check. The Worker verifies the challenge and ticket, replays the controls, and checks that enough time passed to reach touchdown. It calculates the score and altitude itself. Your initials, country, outfit, points and altitude are public when you post. Your browser remembers your player identity and initials. Local bests and outfit unlocks work offline. A run started offline cannot be submitted later.
 
 ## Rendering and tests
 

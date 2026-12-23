@@ -1,6 +1,7 @@
 import {workerOrigin} from './scores-config.js'
 import {replayVersion} from './replay.js'
 import {drawBoard,drawEntry} from './score-ui.js'
+import {challenge} from './turnstile.js'
 
 const local=location.origin==='http://127.0.0.1:8080'
 const origin=local?'http://127.0.0.1:8787':workerOrigin.replace(/\/$/,'')
@@ -20,7 +21,8 @@ function player(){
   return token
 }
 
-const errors={409:'REPLAY ALREADY USED',422:'INVALID REPLAY',429:'WAIT A MINUTE'}
+const errors={403:'CHECK FAILED. RETRY',409:'REPLAY ALREADY USED',410:'RUN EXPIRED. TRY AGAIN',
+  422:'INVALID REPLAY',425:'TOO EARLY. RETRY',429:'WAIT A MINUTE'}
 export class Scores {
   constructor(status,close){
     this.status=status
@@ -33,21 +35,36 @@ export class Scores {
     this.name=read('name')
     if(!/^[A-Z]{3}$/.test(this.name)) this.name='ELF'
   }
+  // Keep the promise on this particular run. A delayed response must
+  // never qualify a later jump or interrupt a player who is skating.
+  async begin(){
+    if(!origin) return null
+    try{
+      const res=await fetch(origin+'/runs',{
+        method:'POST',headers:{Authorization:'Bearer '+player()},
+        signal:AbortSignal.timeout(8000),credentials:'omit',redirect:'error'
+      })
+      if(res.status===429) return {error:'RATE LIMIT. NEW RUN NEEDED'}
+      if(res.ok) return await res.json()
+    }catch{}
+    return null
+  }
   open(run,skin){
     this.run=run
     this.skin=skin
     this.cursor=0
     this.busy=false
+    this.locked=false
     this.error=''
     this.verified=0
     this.entry=!!run&&run.score>0&&!run.posted
     if(this.entry){
       this.status.textContent='Choose three initials. Posting shares your initials, outfit, score, height and country.'
-      if(!origin) this.error='SCORES NOT CONFIGURED'
+      if(!origin) this.lock('SCORES NOT CONFIGURED')
     } else this.load()
   }
   get layout(){
-    return this.entry?'entry'+this.busy+this.name+this.cursor:
+    return this.entry?'entry'+this.busy+this.locked+this.name+this.cursor:
       'list'+this.page+this.rows.length+this.error+this.busy+this.scope+this.period+this.metric
   }
   async request(query,body){
@@ -71,6 +88,7 @@ export class Scores {
       if(controller!==this.controller) return
       if(!response.ok){
         this.error=errors[response.status]||'SCORES OFFLINE'
+        if(body&&[409,410,422].includes(response.status)) this.locked=true
         return
       }
       const data=await response.json()
@@ -85,11 +103,37 @@ export class Scores {
       }
     }
   }
+  lock(message){
+    this.error=message
+    this.locked=true
+    this.status.textContent=message
+  }
   async post(){
-    if(this.busy||!this.entry||!origin) return
+    if(this.busy||this.locked||!this.entry||!origin) return
     const name=this.name
+    const controller=this.controller=new AbortController()
+    this.busy=true
+    this.error=''
+    this.status.textContent='Verifying with Cloudflare'
+    const pass=await this.run.pass
+    if(controller.signal.aborted) return
+    if(!pass?.sitekey||!pass.ticket){
+      this.busy=false
+      return this.lock(pass?.error||'OFFLINE START. NEW RUN NEEDED')
+    }
+    let token
+    try{
+      token=await challenge(pass.sitekey,pass.ticket.id,controller.signal)
+    }catch{
+      if(!controller.signal.aborted){
+        this.busy=false
+        this.status.textContent=this.error='CHECK FAILED. RETRY'
+      }
+      return
+    }
+    if(controller.signal.aborted) return
     const data=await this.request('',{
-      version:replayVersion,name,skin:this.skin,inputs:this.run.inputs
+      version:replayVersion,name,skin:this.skin,inputs:this.run.inputs,ticket:pass.ticket,challenge:token
     })
     if(!data) return
     if(data.score!==this.run.score||data.peak!==Math.floor(this.run.peak)){
@@ -139,7 +183,7 @@ export class Scores {
       return
     }
     if(this.entry){
-      if(this.busy) return
+      if(this.busy||this.locked) return
       if(key==='post') return this.post()
       const i=Number(key.at(-1))
       if(key.startsWith('select')) this.cursor=i
@@ -162,7 +206,7 @@ export class Scores {
   key(code){
     if(code==='Escape') return this.action('back')
     if(this.entry){
-      if(this.busy) return
+      if(this.busy||this.locked) return
       if(/^Key[A-Z]$/.test(code)){
         this.letter(this.cursor,code.at(-1))
         this.cursor=(this.cursor+1)%3
@@ -178,7 +222,7 @@ export class Scores {
   }
   controls(add,m){
     if(this.entry){
-      if(!this.busy){
+      if(!this.busy&&!this.locked){
         for(let i=0;i<3;i++){
           const x=m+(i-1)*53
           add('up'+i,'Increase letter '+(i+1),x,175,48,36)

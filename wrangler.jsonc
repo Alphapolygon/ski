@@ -12,6 +12,7 @@
     "database_id": "48896c9a-0ca8-4346-954a-c4ac4eb0225d"
   }],
   "ratelimits": [
+    { "name": "RUN_LIMIT", "namespace_id": "44103", "simple": { "limit": 15, "period": 60 } },
     { "name": "POST_LIMIT", "namespace_id": "44101", "simple": { "limit": 12, "period": 60 } },
     { "name": "READ_LIMIT", "namespace_id": "44102", "simple": { "limit": 90, "period": 60 } }
   ]
