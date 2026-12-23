@@ -114,7 +114,8 @@ export function scenery(image) {
   }
   return function world(render,t,alt,travel,title) {
     const c=render.ctx, w=c.canvas.width,m=w/2
-    const up=Math.min(800,alt*.74)
+    const pan=title?0:Math.round(148*clamp(1-alt/430))
+    const up=Math.min(800,alt*.74)-pan
     if(!ridge||ridge.width!==w) {
       const a=surface(w,480)
       const h=clamp(w*.48,352,404), rw=Math.max(w,Math.min(2*h,w*1.17))
@@ -142,7 +143,7 @@ export function scenery(image) {
       c.globalAlpha=1
     }
     const mx=Math.round(m+Math.min(w*.295,246)-clamp(alt/1100)*Math.min(w*.12,92))
-    const my=Math.round((w<410?184:107)-Math.min(alt*.22,135)+Math.max(0,alt-710)*.32)
+    const my=Math.round((w<410?184:107)-Math.min(alt*.22,135)+Math.max(0,alt-710)*.32-pan*.32)
     const r=Math.round(clamp(w*.061,21,41)+clamp((alt-380)/740)*82)
     if(my+r>-40) {
       render.light(mx,my,r*9,.12,.08,.13)
@@ -169,9 +170,11 @@ export function scenery(image) {
       c.globalAlpha=1
     }
     if(alt<350) {
-      repeat(c,trees,m-300-travel*.23,268+alt*1.24)
-      repeat(c,pines,m-305-travel*.55,296+alt*1.78)
-      christmasTrees(render,t,travel,alt,title)
+      const base=296+alt*1.78-pan
+      repeat(c,trees,m-300-travel*.23,268+alt*1.24-pan)
+      repeat(c,pines,m-305-travel*.55,base)
+      if(title) christmasTrees(render,t)
+      else if(base+205<480) box(c,0,base+205,w,480,'#080c30')
     }
     if(title) {
       // Snow banks at the very front of the valley.

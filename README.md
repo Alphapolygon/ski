@@ -9,9 +9,9 @@ From the repository root, run `node server.js` with Node.js 22 or later. Open [L
 | Action | Touch or mouse | Keyboard |
 | --- | --- | --- |
 | Play or retry | Play or Try Again | Enter |
-| Ski and launch | Hold the yellow button, release at the ramp lip | Hold Space, release at the lip |
+| Ski and launch | Hold Jump, release at the ramp lip | Hold Space, release at the lip |
 | Flip, grab, split, cork | Tap a trick | A, S, D, F |
-| Pitch skis forward | Tap the yellow button in flight | Tap Space in flight |
+| Pitch skis forward | Tap Land in flight | Tap Space in flight |
 | Browse and equip skins | Skins, arrows, Equip | K, left or right, Enter |
 | Pause or resume | Pause or Resume | P or Esc |
 | Instructions | Controls | H on the title screen |
@@ -31,7 +31,7 @@ The repository root is a static site. It includes `.nojekyll` and uses relative 
 
 ## Rendering and tests
 
-The game uses a 480-pixel-high world with a portrait play area. The surrounding scenery fills wider screens. The game caches the ramp, scenery, lettering and an eight-frame strip for each of nine skier actions. The sprite sheet is generated in memory by `skier.js`.
+The game uses a 480-pixel-high world with a portrait play area. The surrounding scenery fills wider screens. The game caches the ramp, scenery, lettering and an eight-frame strip for each of twelve skier actions. The sprite sheet is generated in memory by `skier.js`.
 
 Canvas 2D draws the pixel layers. WebGPU composites the frame and instanced lights with a WGSL shader. A Canvas fallback handles unavailable adapters and device loss. The light kernel in `light.js` adapts the supplied PyTorch example. It joins rays at doubling lengths, applies the angular cone weights and accumulates the emission gradient in reverse along both axes. It runs once at startup for a small emitter. The game reuses the result for glows, so it does not recalculate visibility across the whole scene every frame.
 

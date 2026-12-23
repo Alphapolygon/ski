@@ -1,4 +1,4 @@
-import {box,disc,line,star,panel,mod,ink,gold,random} from './pixels.js'
+import {box,disc,line,star,panel,ink,gold,random} from './pixels.js'
 import {surface} from './renderer.js'
 
 const bulbs=['#ff3455','#ffe246','#41fac0','#ff8260','#69ceff']
@@ -75,14 +75,13 @@ function tree(seed) {
   return c.canvas
 }
 const trees=[tree(23),tree(9)]
-export function christmasTrees(render,t,travel,height,title) {
-  if(height>125) return
+export function christmasTrees(render,t) {
   const c=render.ctx,w=c.canvas.width
-  const scale=title?Math.min(1.05,w/480):.69
-  const gap=title?Math.min(75,w*.072):90
+  const scale=Math.min(1.05,w/480)
+  const gap=Math.min(75,w*.072)
   for(let i=0;i<2;i++) {
-    const x=Math.round(title?(i?w-gap:gap):mod(i*254-travel*.84+56,508)-35)
-    const y=Math.round(438-(title&&w>440?7:0)+height*1.78)
+    const x=Math.round(i?w-gap:gap)
+    const y=w>440?431:438
     const h=Math.round(190*scale),b=Math.round(112*scale)
     c.drawImage(trees[i],x-Math.floor(b/2),y-h,b,h)
     render.light(x,y-h+14*scale,48+9*Math.sin(3*t+i),.42,.25,.04)

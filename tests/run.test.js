@@ -23,6 +23,56 @@ function launch(fraction,events=[]) {
   return r
 }
 
+test('waiting to start and double pressing cannot skip the approach or commit a landing',()=>{
+  const events=[]
+  const r=new Run(e=>events.push(e))
+  advance(r,12)
+  r.press()
+  r.press()
+  advance(r,1/60)
+  r.press()
+  assert.equal(r.phase,'ski')
+  assert.ok(r.travel<1)
+  advance(r,approach-.08)
+  r.lift()
+  advance(r,.09)
+  assert.equal(r.phase,'air')
+  r.press()
+  advance(r,1/60)
+  r.press()
+  assert.equal(r.brace,null)
+  assert.deepEqual(events,['go','jump'])
+  advance(r,r.remaining-.22)
+  r.press()
+  advance(r,.3)
+  assert.equal(r.landing,'perfect')
+})
+
+test('hidden sequences change only the next move and award points on completion',()=>{
+  const found=new Set()
+  for(let n=0;n<64;n++){
+    const r=launch(.975)
+    for(const i of [n>>4,(n>>2)&3,n&3]){
+      r.trick(i)
+      r.trick((i+1)%4)
+      assert.equal(r.move,tricks[i])
+      advance(r,r.move.time+.01)
+    }
+    const before=r.score
+    r.trick(0)
+    const move=r.move
+    if(move===tricks[0]) continue
+    found.add(move.name)
+    assert.ok(move.points>Math.max(...tricks.map(t=>t.points)))
+    assert.equal(r.score,before)
+    advance(r,move.time+.01)
+    assert.equal(r.score,before+r.combo*move.points)
+    r.trick(1)
+    assert.equal(r.move,tricks[1])
+  }
+  assert.equal(found.size,3)
+})
+
 test('a push near the lip is stronger than an early or missed release',()=>{
   const r=launch(.975)
   assert.ok(r.speed>300)

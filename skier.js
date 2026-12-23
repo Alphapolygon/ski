@@ -2,7 +2,7 @@ import {surface} from './renderer.js'
 import {disc,ink} from './pixels.js'
 import {skins} from './skins.js'
 
-const cell=96, sprites=['ski','tuck','air','flip','grab','split','cork','land','crash']
+const cell=96, sprites=['ski','tuck','air','flip','grab','split','cork','star','angel','comet','land','crash']
 const shadow='#142155',yellow='#ffda28'
 const tau=2*Math.PI
 
@@ -21,6 +21,12 @@ function pose(c,name,i,index) {
     case 'grab': squat=8*reach; lean=5+reach*5; grab=reach; angle=-.28*reach;kick=.38*reach;break
     case 'split': kick=1.09*reach;open=reach;lean=2;break
     case 'cork': angle=a;twist=Math.cos(a);kick=.57*reach;open=.9*reach; squat=3*reach;break
+    case 'star':
+      angle=-a;open=1.2*reach;lean=1;kick=1.1*reach;break
+    case 'angel':
+      twist=Math.cos(a);angle=wave*.48;open=1.3*reach;kick=.65*reach;lean=-3*reach;break
+    case 'comet':
+      angle=a;twist=Math.cos(a/2)**2;grab=reach;squat=7*reach;kick=.42*reach;lean=11;break
     case 'land': squat=5+wave;lean=10;break
     case 'crash': angle=-1.42;open=1;kick=.42;lean=6+wave;break
   }

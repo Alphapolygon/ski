@@ -158,9 +158,9 @@ export function guide(c,touch) {
   sheet(c,'HOW TO PLAY')
   const m=Math.round(c.canvas.width/2)
   const rows=[
-    ['1  TAKEOFF',touch?'HOLD THE SKI BUTTON.':'HOLD SPACE TO SKI.', 'RELEASE AT THE RAMP LIP.'],
+    ['1  TAKEOFF',touch?'HOLD JUMP TO SKI.':'HOLD JUMP OR SPACE TO SKI.', 'RELEASE AT THE RAMP LIP.'],
     ['2  TRICKS',touch?'TAP A TRICK IN THE AIR.':'PRESS A S D F IN THE AIR.','FINISH EACH BEFORE THE NEXT.','NEW MOVES BOOST YOUR CLIMB.'],
-    ['3  LANDING',touch?'TAP LAND TO PITCH FORWARD.':'TAP SPACE TO PITCH FORWARD.','MATCH THE SLOPE AT CONTACT.','A CRASH LOSES ALL POINTS.']
+    ['3  LANDING',touch?'TAP LAND TO PITCH FORWARD.':'TAP LAND OR PRESS SPACE.','MATCH THE SLOPE AT CONTACT.','A CRASH LOSES ALL POINTS.']
   ]
   rows.forEach(([label,...body],i)=>{
     const y=[137,198,272][i]

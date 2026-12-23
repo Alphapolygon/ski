@@ -5,7 +5,8 @@ import {lights} from './holiday.js'
 import {skins,available,rewards} from './skins.js'
 import {spriteSheet} from './skier.js'
 import {course} from './course.js'
-import {Run,tricks} from './run.js'
+import {courseView} from './terrain.js'
+import {Run,tricks,actionCooldown} from './run.js'
 import {play,audio} from './audio.js'
 import {text,ice} from './pixels.js'
 
@@ -55,9 +56,13 @@ function event(name) {
     return
   }
   play(name)
+  if(name==='special') status.textContent=r.move.name
   if(name==='moon') announce('MOON +5000')
 }
-function start() {
+let startKey=null,startTime=0
+function start(key) {
+  startKey=typeof key==='string'?key:null
+  startTime=t
   r=new Run(event)
   mode='game'
   message=''
@@ -85,6 +90,7 @@ function release(id) {
 }
 function press(id) {
   if(held!==null) return
+  if(r.phase==='ready'&&id===startKey&&t-startTime<actionCooldown) return
   held=id
   r.press()
 }
@@ -115,7 +121,7 @@ function act(name,id) {
     const s=skins[preview]
     status.textContent=s.name+(available(preview,best)?preview===skin?' equipped':' unlocked':' needs a best score of '+s.goal)
   }
-  if(name==='start') start()
+  if(name==='start') start(id)
   if(name==='pause') pause()
   if(name==='home'||name==='guide') mode=name
   held=null
@@ -187,7 +193,7 @@ function controls() {
   } else {
     add('pause','Pause',m+86,28,44,48)
     if(approach||phase==='air') {
-      add('go',phase==='air'?'Land':'Hold to go',m,428,206,56)
+      add('go',phase==='air'?'Land':'Jump',m,428,206,56)
       tricks.forEach(({name},i)=>add(i,name,m-75+50*i,367,50,54))
     }
   }
@@ -197,8 +203,12 @@ window.addEventListener('pointercancel',e=>release(e.pointerId))
 main.addEventListener('lostpointercapture',e=>release(e.pointerId))
 window.addEventListener('contextmenu',e=>e.preventDefault())
 window.addEventListener('keydown',e=>{
-  if(e.ctrlKey||e.altKey||e.metaKey||e.repeat) return
+  if(e.ctrlKey||e.altKey||e.metaKey) return
   const k=e.code
+  if(e.repeat) {
+    if(k==='Space'||k==='Enter') e.preventDefault()
+    return
+  }
   if(k==='Tab') return
   if(k==='Enter'&&document.activeElement?.tagName==='BUTTON'&&!document.activeElement.hasAttribute('data-action')) return
   e.preventDefault()
@@ -215,13 +225,13 @@ window.addEventListener('keydown',e=>{
   if(mode==='skins') {
     if(k==='ArrowLeft') act('prev')
     if(k==='ArrowRight') act('next')
-    if(k==='Enter'||k==='Space') act(preview===skin?'start':'equip')
+    if(k==='Enter'||k==='Space') act(preview===skin?'start':'equip',k)
     return
   }
   if(k==='Enter'||k==='Space') {
     if(mode==='guide') return act('home')
     if(mode==='pause') return act('pause')
-    if(mode==='home'||r.phase==='results') return act('start')
+    if(mode==='home'||r.phase==='results') return act('start',k)
     press(k)
   }
   if(mode==='game') {
@@ -252,7 +262,8 @@ function frame(now) {
   if(t>expires) message=''
   const c=render.ctx,w=c.canvas.width,m=w/2
   const menu=mode==='home'||mode==='guide'||mode==='skins'
-  world(render,t,menu?0:r.height,menu?Math.sin(t*.29)*10:r.travel,menu)
+  const view=menu?null:courseView(r,w)
+  world(render,t,menu?0:view.sky,menu?Math.sin(t*.29)*10:r.travel,menu)
   if(menu) {
     snow(c,t)
     lights(render,t)
@@ -260,7 +271,7 @@ function frame(now) {
     else if(mode==='skins') wardrobe(c,t,hero,best,skin,preview)
     else guide(c,touch)
   } else {
-    if(mode!=='pause') course(render,t,r,touch,message,record,skier)
+    if(mode!=='pause') course(render,t,r,touch,message,record,skier,view)
     if(mode==='pause') {
       sheet(c,'PAUSED')
       text(c,'ALTITUDE',m,146,1,ice)
