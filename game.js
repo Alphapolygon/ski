@@ -1,0 +1,278 @@
+import {renderer} from './renderer.js'
+import {scenery} from './scenery.js'
+import {button,guide,title,snow,sheet,audioIcon,wardrobe} from './ui.js'
+import {lights} from './holiday.js'
+import {skins,available,rewards} from './skins.js'
+import {spriteSheet} from './skier.js'
+import {course} from './course.js'
+import {Run,tricks} from './run.js'
+import {play,audio} from './audio.js'
+import {text,ice} from './pixels.js'
+
+const render=renderer(document.getElementById('screen'))
+const main=document.querySelector('main'),status=document.getElementById('status')
+async function image(name){
+  const img=new Image()
+  img.src='./assets/'+name+'.webp'
+  await img.decode()
+  return img
+}
+const [ridge,hero]=await Promise.all([image('ridge'),image('holiday')])
+const world=scenery(ridge)
+function load(key) {
+  try {return Number(localStorage.getItem('rush.'+key))||0} catch {return 0}
+}
+function save(key,value) {
+  try {localStorage.setItem('rush.'+key,value)}catch {}
+}
+let best=load('best'),sound=!load('mute'),touch=matchMedia('(pointer:coarse)').matches
+let skin=load('skin')
+if(!available(skin,best)) skin=0
+let preview=skin,skier=spriteSheet(skin)
+let mode='home',r,record,message='',expires=0,t=0,last=0,layout='',held=null
+function resize(){
+  const ratio=main.clientWidth/main.clientHeight
+  const w=Math.min(1280,Math.max(218,Math.round(ratio*240)*2))
+  render.resize(w,480)
+  layout=''
+}
+resize()
+new ResizeObserver(resize).observe(main)
+function announce(value) {
+  message=value
+  expires=t+.85
+  status.textContent=value
+}
+function event(name) {
+  if(name==='finish') {
+    record=r.score>best
+    r.rewards=rewards(best,r.score)
+    if(record) { best=r.score; save('best',best) }
+    r.nextSkin=skins.find(s=>s.goal>best)
+    play(r.rewards.length?'unlock':r.result==='CRASH'?'crash':'finish')
+    announce(r.result)
+    if(r.rewards.length) status.textContent+=' Unlocked '+r.rewards.map(s=>s.name).join(', ')
+    return
+  }
+  play(name)
+  if(name==='moon') announce('MOON +5000')
+}
+function start() {
+  r=new Run(event)
+  mode='game'
+  message=''
+  status.textContent='Ready to ski'
+}
+function toggle() {
+  sound=!sound
+  save('mute',Number(!sound))
+  audio(sound)
+  play('tap')
+  layout=''
+}
+function pause() {
+  if(mode==='game'&&r.phase!=='results') {
+    if(held!==null) release(held)
+    mode='pause'
+    held=null
+  } else if(mode==='pause') mode='game'
+}
+function release(id) {
+  if(id===held) {
+    if(mode==='game') r.lift()
+    held=null
+  }
+}
+function press(id) {
+  if(held!==null) return
+  held=id
+  r.press()
+}
+function act(name,id) {
+  audio(sound)
+  if(name==='go') {press(id);return}
+  if(typeof name==='number') {r.trick(name);return}
+  if(name==='sound') {toggle();return}
+  if(name==='equip') {
+    if(!available(preview,best)) return
+    skin=preview
+    save('skin',skin)
+    skier=spriteSheet(skin)
+    announce(skins[skin].name+' EQUIPPED')
+    play('equip')
+    mode='home'
+    return
+  }
+  play('tap')
+  if(name==='skins') {
+    preview=mode==='game'&&r.rewards?.length?skins.indexOf(r.rewards.at(-1)):skin
+    mode='skins'
+  }
+  if(name==='next'||name==='prev') {
+    preview=(preview+(name==='next'?1:-1)+skins.length)%skins.length
+  }
+  if(mode==='skins') {
+    const s=skins[preview]
+    status.textContent=s.name+(available(preview,best)?preview===skin?' equipped':' unlocked':' needs a best score of '+s.goal)
+  }
+  if(name==='start') start()
+  if(name==='pause') pause()
+  if(name==='home'||name==='guide') mode=name
+  held=null
+}
+function controls() {
+  const phase=mode==='game'?r.phase:''
+  // Keep the action button mounted while held. The same hit target serves
+  // the inrun and the whole flight, independent of proximity to the ground.
+  const approach=phase==='ready'||phase==='ski'
+  const state=mode+(approach?'approach':phase)+(mode==='skins'?preview:'')
+  if(state===layout) return
+  if(phase==='air'&&layout==='gameapproach') {
+    main.querySelector('[data-action]').setAttribute('aria-label','Land')
+    main.querySelectorAll('[data-trick]').forEach(b=>b.hidden=false)
+    layout=state
+    return
+  }
+  layout=state
+  main.querySelectorAll('button').forEach(el=>el.remove())
+  const w=render.ctx.canvas.width,m=w/2
+  function add(name,label,x,y,bw,bh) {
+    const b=document.createElement('button')
+    b.setAttribute('aria-label',label)
+    if(name==='go') b.dataset.action=''
+    if(typeof name==='number') {
+      b.dataset.trick=''
+      b.hidden=phase!=='air'
+    }
+    Object.assign(b.style,{left:(x-bw/2)/w*100+'%',top:(y-bh/2)/4.8+'%',width:bw/w*100+'%',height:bh/4.8+'%'})
+    b.onpointerdown=e=>{
+      if(e.button!==0) return
+      e.preventDefault()
+      if(name==='go') main.setPointerCapture(e.pointerId)
+      touch=e.pointerType!=='mouse'
+      act(name,e.pointerId)
+    }
+    b.onclick=e=>{
+      if(e.detail!==0) return
+      act(name,'keyboard')
+      release('keyboard')
+    }
+    main.appendChild(b)
+  }
+  if(mode==='home') {
+    add('start','Play',m,334,172,49)
+    add('skins','Skins',m,385,172,44)
+    add('guide','Controls',m,431,172,42)
+  }
+  if(mode==='skins') {
+    add('prev','Previous skin',m-78,199,44,58)
+    add('next','Next skin',m+78,199,44,58)
+    if(available(preview,best)) {
+      if(skin===preview) add('start','Play',m,314,158,46)
+      else add('equip','Equip '+skins[preview].name,m,314,158,46)
+    }
+    add('home','Back',m,366,158,46)
+  }
+  if(mode==='guide') add('home','Back',m,364,158,48)
+  if(mode==='pause') {
+    add('pause','Resume',m,235,172,48)
+    add('start','Restart',m,295,172,48)
+    add('home','Menu',m,355,172,48)
+  }
+  if(mode!=='game') add('sound',sound?'Mute':'Enable sound',w-25,25,46,46)
+  else if(phase==='results') {
+    add('start','Try again',m,313,172,44)
+    add('home','Menu',m-44,365,84,44)
+    add('skins','Skins',m+44,365,84,44)
+  } else {
+    add('pause','Pause',m+86,28,44,48)
+    if(approach||phase==='air') {
+      add('go',phase==='air'?'Land':'Hold to go',m,428,206,56)
+      tricks.forEach(({name},i)=>add(i,name,m-75+50*i,367,50,54))
+    }
+  }
+}
+window.addEventListener('pointerup',e=>release(e.pointerId))
+window.addEventListener('pointercancel',e=>release(e.pointerId))
+main.addEventListener('lostpointercapture',e=>release(e.pointerId))
+window.addEventListener('contextmenu',e=>e.preventDefault())
+window.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.altKey||e.metaKey||e.repeat) return
+  const k=e.code
+  if(k==='Tab') return
+  if(k==='Enter'&&document.activeElement?.tagName==='BUTTON'&&!document.activeElement.hasAttribute('data-action')) return
+  e.preventDefault()
+  touch=false
+  audio(sound)
+  if(k==='KeyM') return toggle()
+  if(k==='Escape'||k==='KeyP') {
+    if(mode==='guide'||mode==='skins'||(mode==='game'&&r.phase==='results')) mode='home'
+    else pause()
+    return
+  }
+  if(k==='KeyH'&&mode==='home') return act('guide')
+  if(k==='KeyK'&&(mode==='home'||(mode==='game'&&r.phase==='results'))) return act('skins')
+  if(mode==='skins') {
+    if(k==='ArrowLeft') act('prev')
+    if(k==='ArrowRight') act('next')
+    if(k==='Enter'||k==='Space') act(preview===skin?'start':'equip')
+    return
+  }
+  if(k==='Enter'||k==='Space') {
+    if(mode==='guide') return act('home')
+    if(mode==='pause') return act('pause')
+    if(mode==='home'||r.phase==='results') return act('start')
+    press(k)
+  }
+  if(mode==='game') {
+    const i=tricks.findIndex(trick=>k==='Key'+trick.key)
+    if(i>=0) r.trick(i)
+  }
+})
+window.addEventListener('keyup',e=>{
+  if(e.code==='Space'||e.code==='Enter') release(e.code)
+})
+function blur(){
+  if(mode==='game'&&['ski','air'].includes(r.phase)) pause()
+  last=0
+}
+window.addEventListener('blur',blur)
+document.addEventListener('visibilitychange',()=>{if(document.hidden) blur()})
+function frame(now) {
+  // On high-refresh displays avoid redrawing identical pixels between poses.
+  const interval=mode==='game'&&r.phase!=='results'?15:30
+  if(last && now>last && now-last<interval && layout) {
+    requestAnimationFrame(frame)
+    return
+  }
+  const dt=last?Math.min(.1,(now-last)/1000):0
+  last=now
+  if(mode!=='pause') t+=dt
+  if(mode==='game') for(let remaining=dt;remaining>0;remaining-=1/120) r.tick(Math.min(remaining,1/120))
+  if(t>expires) message=''
+  const c=render.ctx,w=c.canvas.width,m=w/2
+  const menu=mode==='home'||mode==='guide'||mode==='skins'
+  world(render,t,menu?0:r.height,menu?Math.sin(t*.29)*10:r.travel,menu)
+  if(menu) {
+    snow(c,t)
+    lights(render,t)
+    if(mode==='home') title(render,t,hero,best,skin)
+    else if(mode==='skins') wardrobe(c,t,hero,best,skin,preview)
+    else guide(c,touch)
+  } else {
+    if(mode!=='pause') course(render,t,r,touch,message,record,skier)
+    if(mode==='pause') {
+      sheet(c,'PAUSED')
+      text(c,'ALTITUDE',m,146,1,ice)
+      text(c,Math.floor(r.height)+' M',m,164,2)
+      button(c,m,235,162,36,'RESUME','yellow')
+      button(c,m,295,162,36,'RESTART')
+      button(c,m,355,162,36,'MENU')
+    }
+  }
+  if(mode!=='game') audioIcon(c,w-25,25,!sound)
+  controls()
+  render.present()
+  requestAnimationFrame(frame)
+}
+requestAnimationFrame(frame)
