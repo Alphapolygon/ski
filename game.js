@@ -66,7 +66,7 @@ function start(key) {
   r=new Run(event)
   mode='game'
   message=''
-  status.textContent='Ready to ski'
+  status.textContent='Tap Skate or Space for speed. Hold and release on the gold ramp to jump.'
 }
 function toggle() {
   sound=!sound
@@ -77,14 +77,14 @@ function toggle() {
 }
 function pause() {
   if(mode==='game'&&r.phase!=='results') {
-    if(held!==null) release(held)
+    if(held!==null) release(held,true)
     mode='pause'
     held=null
   } else if(mode==='pause') mode='game'
 }
-function release(id) {
+function release(id,cancel=false) {
   if(id===held) {
-    if(mode==='game') r.lift()
+    if(mode==='game') r.lift(cancel)
     held=null
   }
 }
@@ -131,11 +131,12 @@ function controls() {
   // Keep the action button mounted while held. The same hit target serves
   // the inrun and the whole flight, independent of proximity to the ground.
   const approach=phase==='ready'||phase==='ski'
-  const state=mode+(approach?'approach':phase)+(mode==='skins'?preview:'')
+  const state=mode+(approach?r.actionLabel:phase)+(mode==='skins'?preview:'')
   if(state===layout) return
-  if(phase==='air'&&layout==='gameapproach') {
-    main.querySelector('[data-action]').setAttribute('aria-label','Land')
-    main.querySelectorAll('[data-trick]').forEach(b=>b.hidden=false)
+  const action=layout&&(approach||phase==='air')&&main.querySelector('[data-action]')
+  if(action) {
+    action.setAttribute('aria-label',r.actionLabel)
+    if(phase==='air') main.querySelectorAll('[data-trick]').forEach(b=>b.hidden=false)
     layout=state
     return
   }
@@ -193,14 +194,14 @@ function controls() {
   } else {
     add('pause','Pause',m+86,28,44,48)
     if(approach||phase==='air') {
-      add('go',phase==='air'?'Land':'Jump',m,428,206,56)
+      add('go',r.actionLabel,m,428,206,56)
       tricks.forEach(({name},i)=>add(i,name,m-75+50*i,367,50,54))
     }
   }
 }
 window.addEventListener('pointerup',e=>release(e.pointerId))
-window.addEventListener('pointercancel',e=>release(e.pointerId))
-main.addEventListener('lostpointercapture',e=>release(e.pointerId))
+window.addEventListener('pointercancel',e=>release(e.pointerId,true))
+main.addEventListener('lostpointercapture',e=>release(e.pointerId,true))
 window.addEventListener('contextmenu',e=>e.preventDefault())
 window.addEventListener('keydown',e=>{
   if(e.ctrlKey||e.altKey||e.metaKey) return
@@ -263,7 +264,7 @@ function frame(now) {
   const c=render.ctx,w=c.canvas.width,m=w/2
   const menu=mode==='home'||mode==='guide'||mode==='skins'
   const view=menu?null:courseView(r,w)
-  world(render,t,menu?0:view.sky,menu?Math.sin(t*.29)*10:r.travel,menu)
+  world(render,t,menu?0:view.sky,menu?Math.sin(t*.29)*10:r.travel,menu,view?.rise)
   if(menu) {
     snow(c,t)
     lights(render,t)

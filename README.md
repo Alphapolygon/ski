@@ -9,7 +9,7 @@ From the repository root, run `node server.js` with Node.js 22 or later. Open [L
 | Action | Touch or mouse | Keyboard |
 | --- | --- | --- |
 | Play or retry | Play or Try Again | Enter |
-| Ski and launch | Hold Jump, release at the ramp lip | Hold Space, release at the lip |
+| Skate and launch | Tap Skate rapidly, hold, release on gold | Tap Space rapidly, hold, release on gold |
 | Flip, grab, split, cork | Tap a trick | A, S, D, F |
 | Pitch skis forward | Tap Land in flight | Tap Space in flight |
 | Browse and equip skins | Skins, arrows, Equip | K, left or right, Enter |
@@ -17,7 +17,9 @@ From the repository root, run `node server.js` with Node.js 22 or later. Open [L
 | Instructions | Controls | H on the title screen |
 | Sound | Speaker on the menu or pause screen | M |
 
-Push off near the lip for a strong launch. Each different trick finished on the way up gives one boost. Wait for each move to finish before starting another. The game ignores trick inputs while a move is in progress.
+On white snow, quick taps add skating pushes. Hold the last press to tuck. On the gold section the same button changes to Jump. Your first release on gold sets the jump, even if you only tap. Releasing near the lip at 120 km/h can reach the moon without tricks. Skiing past the lip without releasing on gold gives you a short hop.
+
+The first use of each trick slows your loss of upward speed while you perform it. Once you start falling, tricks still score points but cannot change your flight. Wait for each move to finish before starting another.
 
 Changing tricks builds a multiplier up to 5×. Repeating the same trick resets it. Reaching the moon adds 5,000 points. Press the action button once to pitch forward after your final trick. The skis need to match the angle of the hill when they touch down. A safe landing adds one point per full metre of peak altitude and a perfect landing adds 1,500 more. Missing the landing or touching down mid-trick wipes out that run's score.
 
@@ -31,7 +33,7 @@ The repository root is a static site. It includes `.nojekyll` and uses relative 
 
 ## Rendering and tests
 
-The game uses a 480-pixel-high world with a portrait play area. The surrounding scenery fills wider screens. The game caches the ramp, scenery, lettering and an eight-frame strip for each of twelve skier actions. The sprite sheet is generated in memory by `skier.js`.
+The game uses a 480-pixel-high world with a portrait play area. The surrounding scenery fills wider screens. The game caches the ramp, scenery, lettering and an eight-frame strip for each skier action, including left and right skating pushes. The sprite sheet is generated in memory by `skier.js`.
 
 Canvas 2D draws the pixel layers. WebGPU composites the frame and instanced lights with a WGSL shader. A Canvas fallback handles unavailable adapters and device loss. The light kernel in `light.js` adapts the supplied PyTorch example. It joins rays at doubling lengths, applies the angular cone weights and accumulates the emission gradient in reverse along both axes. It runs once at startup for a small emitter. The game reuses the result for glows, so it does not recalculate visibility across the whole scene every frame.
 

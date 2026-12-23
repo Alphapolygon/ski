@@ -5,13 +5,13 @@ import {skins,available} from './skins.js'
 const mark=logo()
 const rand=random(56)
 const flecks=Array.from({length:450},()=>[rand(),rand(),rand()])
-export function snow(c,t,speed=0) {
+export function snow(c,t,altitude=0) {
   const w=c.canvas.width
   for(let i=0;i<Math.min(450,w*.38);i++){
     const [x,y,z]=flecks[i]
     const size=z>.83?2:1
-    const px=mod(w*x-t*(6+z*13)+4*Math.sin(y*100+t)-speed*.45,w)
-    const py=mod(480*y+t*(10+z*19)+speed,480)
+    const px=mod(w*x-t*(6+z*13)+4*Math.sin(y*100+t)-altitude*.45,w)
+    const py=mod(480*y+t*(10+z*19),480)+altitude*(1+z)
     box(c,px,py,size,size,z>.6?'#ffffffdd':'#b0d7ff9a')
   }
 }
@@ -158,12 +158,12 @@ export function guide(c,touch) {
   sheet(c,'HOW TO PLAY')
   const m=Math.round(c.canvas.width/2)
   const rows=[
-    ['1  TAKEOFF',touch?'HOLD JUMP TO SKI.':'HOLD JUMP OR SPACE TO SKI.', 'RELEASE AT THE RAMP LIP.'],
-    ['2  TRICKS',touch?'TAP A TRICK IN THE AIR.':'PRESS A S D F IN THE AIR.','FINISH EACH BEFORE THE NEXT.','NEW MOVES BOOST YOUR CLIMB.'],
+    ['1  TAKEOFF',touch?'TAP SKATE FAST FOR SPEED.':'TAP SKATE OR SPACE FAST.', 'HOLD TO TUCK.', 'RELEASE ON GOLD TO JUMP.'],
+    ['2  TRICKS',touch?'TAP A TRICK IN THE AIR.':'PRESS A S D F IN THE AIR.','NEW MOVES EXTEND YOUR CLIMB.','NO LIFT WHILE FALLING.'],
     ['3  LANDING',touch?'TAP LAND TO PITCH FORWARD.':'TAP LAND OR PRESS SPACE.','MATCH THE SLOPE AT CONTACT.','A CRASH LOSES ALL POINTS.']
   ]
   rows.forEach(([label,...body],i)=>{
-    const y=[137,198,272][i]
+    const y=[130,201,272][i]
     text(c,label,m,y,2,ice)
     body.forEach((s,j)=>text(c,s,m,y+23+13*j))
   })

@@ -1,6 +1,6 @@
 import {box,clamp,disc,line,mod,star,random,panel,text,ice,gold,ink} from './pixels.js'
 import {button,snow,sheet} from './ui.js'
-import {tricks,lip} from './run.js'
+import {tricks,lip,maxSpeed} from './run.js'
 import {rampY,takeoffGrade} from './terrain.js'
 import {drawSnow} from './snow.js'
 import {gift} from './holiday.js'
@@ -26,12 +26,32 @@ function lamp(render,x,y,s) {
   render.ctx.drawImage(tower.canvas,Math.round(x-17*s),Math.round(y-107*s),Math.round(34*s),Math.round(112*s))
   render.light(x,y-95*s,128*s,.48,.32,.11)
 }
+function speedometer(c,r,x) {
+  const full=r.rampSpeed===maxSpeed
+  const readout=String(Math.floor(r.rampSpeed)).padStart(3,'0')
+  const label=r.inJumpZone?'JUMP':r.tucking?'TUCK':r.pushes?'SKATE':'SPEED'
+  text(c,readout,x+33,15,3,full?gold:'white')
+  text(c,'KM/H',x+33,39,1,ice)
+  text(c,label,x+65,17,1,r.inJumpZone?gold:ice,'left')
+  if(full) text(c,'MAX',x+149,17,1,gold,'right')
+  const filled=Math.floor(15*r.rampSpeed/maxSpeed)
+  for(let i=0;i<15;i++){
+    const h=7+Math.floor(i*.7),left=x+65+i*6
+    const color=i<6?'#38eeef':i<10?'#3eff9c':i<13?gold:'#ff605a'
+    box(c,left,45-h,5,h,i<filled?color:'#303968')
+    if(i<filled) box(c,left,45-h,5,2,'#fffada')
+  }
+}
 function controls(c,r,touch,m,skier) {
   const air=r.phase==='air'
   if(!air&&r.phase!=='ready'&&r.phase!=='ski') return
-  const label=air?'LAND':'JUMP'
-  const down=air?r.brace!==null:r.phase==='ski'&&r.release===null
-  button(c,m,428,194,44,label,'yellow','',down)
+  const label=r.actionLabel.toUpperCase()
+  const down=air?r.brace!==null:r.pressedAt!==null
+  if(r.phase==='ready'){
+    text(c,touch?'TAP SKATE FOR SPEED':'TAP SKATE OR SPACE FOR SPEED',m,358,1,ice,'center','outline')
+    text(c,'HOLD AND RELEASE ON GOLD',m,374,1,gold,'center','outline')
+  }
+  button(c,m,428,194,44,label,air||r.inJumpZone?'yellow':'teal','',down)
   if(!air) return
   for(let i=0;i<tricks.length;i++) {
     const x=m-75+i*50,active=r.active===i
@@ -80,10 +100,10 @@ function results(c,m,r,record) {
 export function course(render,t,r,touch,msg,record,skier,view) {
   const c=render.ctx,w=c.canvas.width,m=Math.round(w/2)
   if(r.phase==='results') { results(c,m,r,record);return }
-  if(view.sky<230) snow(c,t,view.sky)
-  if(view.sky>400) sleigh(c,Math.round(m+176-mod(r.travel*.21,390)),Math.round(108+(view.sky-795)*.83))
+  if(view.sky<480) snow(c,t,view.sky)
+  if(view.sky>400) sleigh(c,Math.round(m+Math.min(w*.33,165)-(r.travel-lip)*.08),Math.round(108+(view.sky-795)*.83))
   drawSnow(render,view,lamp)
-  const {slope,clearance,size}=view
+  const {slope,clearance,scale:size}=view
   const airborne=r.phase==='air'
   const finished=r.phase==='finish'
   const crashed=r.result==='CRASH'
@@ -94,8 +114,13 @@ export function course(render,t,r,touch,msg,record,skier,view) {
   const pivot=(crashed?12:26)*size
   const y=Math.round(view.feet-pivot*Math.cos(angle)-clearance)
   const x=Math.round(view.skierX+Math.sin(angle)*pivot)
-  let pose=r.phase==='ski'&&r.release===null?'tuck':finished?crashed?'crash':'land':'ski'
+  let pose=r.tucking?'tuck':finished?crashed?'crash':'land':'ski'
   let frame=Math.floor(t*11)%8
+  const stroke=(r.time-r.lastPush)/.18
+  if(r.phase==='ski'&&!r.tucking&&stroke<1){
+    pose=r.pushes%2?'pushL':'pushR'
+    frame=Math.floor(stroke*8)
+  }
   if(airborne) {
     pose=r.move?r.move.pose??r.move.name.toLowerCase():r.brace!==null?'land':'air'
     if(r.move) frame=Math.min(7,Math.floor(r.age/r.move.time*8))
@@ -106,7 +131,9 @@ export function course(render,t,r,touch,msg,record,skier,view) {
     const grade=Math.tan(slope)
     const tailY=airborne?y+17*size:view.feet-2+(finished?-28*Math.sin(slope):rampY(z-28*Math.cos(slope))-rampY(z))
     const drift=airborne?r.speed*.105:-19-44*grade
+    const spray=r.phase==='ski'?Math.min(1,r.rampSpeed/maxSpeed+.5*Math.max(0,1-stroke)):1
     for(const [a,d,z] of powder) {
+      if(z>spray) continue
       const p=mod(t*1.6+a,1)
       const dx=p*(airborne?72:44)
       const dy=p*(drift+(d-.5)*36)
@@ -128,12 +155,14 @@ export function course(render,t,r,touch,msg,record,skier,view) {
   skier(c,pose,frame,0,0,angle)
   c.restore()
   panel(c,m-103,10,160,40,ink,4)
-  text(c,'SCORE',m-94,17,1,ice,'left')
-  text(c,String(r.score).padStart(6,'0'),m-94,29,2,'white','left')
-  text(c,'ALT M',m+16,17,1,gold)
-  // Reuse the ten digit glyphs throughout the flight.
-  const height=String(Math.floor(r.height))
-  for(let i=0;i<height.length;i++) text(c,height[i],m+16+(i-(height.length-1)/2)*13,29,2)
+  if(r.phase==='ready'||r.phase==='ski') speedometer(c,r,m-103)
+  else {
+    text(c,'SCORE',m-94,17,1,ice,'left')
+    text(c,String(r.score).padStart(6,'0'),m-94,29,2,'white','left')
+    text(c,'ALT M',m+16,17,1,gold)
+    const height=String(Math.floor(r.height))
+    for(let i=0;i<height.length;i++) text(c,height[i],m+16+(i-(height.length-1)/2)*13,29,2)
+  }
   panel(c,m+69,10,34,36,ink)
   for(const dx of [80,89]) box(c,m+dx,21,5,14,'white')
   if(airborne) {

@@ -11,11 +11,17 @@ const specials=[
   {sequence:[3,1,0],name:'COMET ROLL',pose:'comet',time:.72,points:630}
 ]
 export const actionCooldown=.18
-export const approach=2.15, gravity=110
-export const lip=100*approach**2
+export const gravity=110,lip=1120,maxSpeed=120
+// Ramp speed is in km/h. The course scrolls three pixels per second per km/h.
+const downhill=9, pushSpeed=2.6, tuckTime=.18, tapInterval=.065
+const idealRelease=20, releaseTolerance=64
+export const jumpStart=lip-idealRelease-releaseTolerance
+const trickLift=38
 export const landingSlope=48*Math.PI/180
-const flightSpeed=235
-export const courseScale=.42
+
+// Keep one horizontal coordinate from gate to finish. Carry the inrun
+// speed off the lip, then ease into the slower drift of a high jump.
+const drift=42, glideDecay=.36
 
 export class Run {
   constructor(event=()=>{}) {
@@ -27,6 +33,10 @@ export class Run {
     this.history=[]
     this.move=null
     this.active=-1
+    this.rampSpeed=0
+    this.pressedAt=null
+    this.lastPush=-Infinity
+    this.pushes=0
     this.release=null
     this.brace=null
     this.landing=null
@@ -36,14 +46,47 @@ export class Run {
   press() {
     if(this.phase==='ready') {
       this.phase='ski'
+      this.pressedAt=0
       this.event('go')
+    } else if(this.phase==='ski'&&this.pressedAt===null&&this.release===null) {
+      this.pressedAt=this.time
     } else if(this.phase==='air' && this.time>=actionCooldown && this.brace===null && this.active<0) {
       // One commitment, even if the player starts rotating much too early.
       this.brace=this.time
     }
   }
-  lift() {
-    if(this.phase==='ski' && this.release===null) this.release=this.travel
+  get inJumpZone() {
+    return this.phase==='ski'&&this.travel>=jumpStart
+  }
+  flightX(seconds) {
+    return drift*seconds+(3*this.rampSpeed-drift)*glideDecay*(1-Math.exp(-seconds/glideDecay))
+  }
+  get actionLabel() {
+    return this.phase==='air'?'Land':this.inJumpZone?'Jump':'Skate'
+  }
+  get tucking() {
+    return this.pressedAt!==null&&this.time-this.pressedAt>=tuckTime
+  }
+  accelerate(gain) {
+    const previous=this.rampSpeed
+    this.rampSpeed=Math.min(maxSpeed,previous+gain)
+    if(previous<maxSpeed&&this.rampSpeed===maxSpeed) this.event('max')
+  }
+  lift(cancel=false) {
+    if(this.phase!=='ski'||this.pressedAt===null) return
+    const tucked=this.tucking
+    this.pressedAt=null
+    if(cancel) return
+    // The snow under the bindings at release decides the action, even
+    // if the press began farther up the approach.
+    if(this.inJumpZone) {
+      this.release=this.travel
+    } else if(!tucked&&this.time-this.lastPush>=tapInterval) {
+      this.lastPush=this.time
+      this.pushes++
+      this.accelerate(pushSpeed)
+      if(this.rampSpeed<maxSpeed) this.event('push')
+    }
   }
   trick(i) {
     if(this.phase!=='air'||this.brace!==null||this.active>=0) return
@@ -51,10 +94,20 @@ export class Run {
     const special=specials.find(s=>s.sequence.every((key,j)=>this.history[j]===key))
     this.move=special??tricks[i]
     this.age=0
+    if(this.glideTime>0) this.touchdown=this.flightX(this.time+this.remaining)
     this.event(special?'special':'move')
   }
+  // A fresh move slows the loss of upward speed. Even a move that
+  // straddles the apex must switch back to full gravity at the top.
+  get glideTime() {
+    if(!this.move||this.used.has(this.active)||this.speed<=0) return 0
+    return Math.min(this.move.time-this.age,this.speed/(gravity-trickLift))
+  }
   get remaining() {
-    return (this.speed+Math.sqrt(this.speed**2+2*gravity*this.height))/gravity
+    const glide=this.glideTime
+    const speed=this.speed-(gravity-trickLift)*glide
+    const height=this.height+(this.speed+speed)*glide/2
+    return glide+(speed+Math.sqrt(speed**2+2*gravity*height))/gravity
   }
   get pitch() {
     // The sprite and the contact test share the same angle in radians.
@@ -64,22 +117,28 @@ export class Run {
     if(this.phase==='ready'||this.phase==='results') return
     this.time+=dt
     if(this.phase==='ski') {
-      this.travel=Math.min(lip,100*this.time**2)
+      const previous=this.rampSpeed
+      this.accelerate(downhill*dt)
+      this.travel=Math.min(lip,this.travel+3*dt*(previous+this.rampSpeed)/2)
       if(this.travel<lip) return
-      // Releasing extends the legs. Peak impulse falls just before the edge.
-      // Without a push, only the ramp's upward momentum carries the skier.
+      // Without a release on the gold section the lip gives a small hop.
+      this.pressedAt=null
       const distance=lip-(this.release??0)
-      const push=Math.max(0,1-((distance-24)/60)**2)
-      this.speed=92+218*push
-      this.touchdown=flightSpeed*this.remaining
+      const timing=Math.max(0,1-((distance-idealRelease)/releaseTolerance)**2)
+      this.speed=92+(4*this.rampSpeed-92)*timing
+      this.touchdown=this.flightX(this.remaining)
       this.phase='air'
       this.time=0
       this.event('jump')
     } else if(this.phase==='air') {
-      this.travel+=dt*flightSpeed
-      this.height=Math.max(0,this.height+dt*(this.speed-gravity*dt/2))
+      this.travel=lip+this.flightX(this.time)
+      // Integrate lift for only the rising portion of this step. No
+      // impulse on trick completion and no extra hang time on descent.
+      const glide=Math.min(dt,this.glideTime)
+      const rise=dt*(this.speed-gravity*dt/2)+trickLift*glide*(dt-glide/2)
+      this.height=Math.max(0,this.height+rise)
       this.peak=Math.max(this.height,this.peak)
-      this.speed-=dt*gravity
+      this.speed+=trickLift*glide-gravity*dt
       if(!this.moon && this.peak>=1000) {
         this.moon=true
         this.score+=5000
@@ -90,6 +149,10 @@ export class Run {
         const crash=this.active>=0||this.brace===null||error>.285
         this.landing=crash?'crash':error<=.105?'perfect':'landed'
         this.result=crash?'CRASH':this.landing==='perfect'?'STUCK IT!':'LANDED'
+        // Carry the component of the incoming velocity along the hill.
+        const cos=Math.cos(landingSlope)
+        const forward=drift+(3*this.rampSpeed-drift)*Math.exp(-this.time/glideDecay)
+        this.exitSpeed=(forward*cos-this.speed*Math.sin(landingSlope))*cos
         this.phase='finish'
         this.time=0
         this.bonus=crash?0:Math.floor(this.peak)+(this.landing==='perfect'?1500:0)
@@ -112,18 +175,14 @@ export class Run {
           this.count++
           this.active=-1
           this.score+=this.combo*trick.points
-          const boost=fresh&&this.speed>0
-          if(boost) {
-            this.speed+=78
-            this.touchdown=this.travel-lip+flightSpeed*this.remaining
-          }
-          this.event(boost?'boost':'points')
+          this.event(fresh&&this.speed>0?'boost':'points')
         }
       }
     } else if(this.phase==='finish') {
+      // Accelerate down the face, then brake on the flat before results.
       const speed=this.landing==='crash'?90*Math.max(0,1-this.time*2):
-        Math.min(244,100+this.time*380)*Math.min(1,Math.max(0,(1.34-this.time)*3))
-      this.travel+=dt*speed/courseScale
+        Math.min(318,this.exitSpeed+this.time*650)*Math.min(1,Math.max(0,(1.34-this.time)*3))
+      this.travel+=dt*speed
       if(this.time>=1.34) this.phase='results'
     }
   }

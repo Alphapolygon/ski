@@ -112,51 +112,43 @@ export function scenery(image) {
       else c.drawImage(s,i,Math.round(y))
     }
   }
-  return function world(render,t,alt,travel,title) {
+  return function world(render,t,alt,travel,title,rise=0) {
     const c=render.ctx, w=c.canvas.width,m=w/2
-    const pan=title?0:Math.round(148*clamp(1-alt/430))
-    const up=Math.min(800,alt*.74)-pan
+    const valley=alt*.17+rise*.64
+    const pan=title?0:Math.round(148*clamp(1-valley/430))
+    const up=Math.round(valley*.74)-pan
     if(!ridge||ridge.width!==w) {
-      const a=surface(w,480)
       const h=clamp(w*.48,352,404), rw=Math.max(w,Math.min(2*h,w*1.17))
-      a.drawImage(image,Math.round((w-rw)/2),480-h,rw,h)
-      const fade=a.createLinearGradient(0,480-h,0,558-h)
-      fade.addColorStop(0,'#090942')
-      fade.addColorStop(1,'#09094200')
-      box(a,0,0,w,558-h,fade)
+      const a=surface(w,480)
+      // Extend the mountain artwork with a fixed, opaque strip of night sky.
+      const horizon=Math.round(480-h)
+      const sky=a.createLinearGradient(0,0,0,horizon)
+      sky.addColorStop(0,'#060524')
+      sky.addColorStop(1,'#070262')
+      box(a,0,0,w,horizon,sky)
+      a.drawImage(image,Math.round((w-rw)/2),horizon,rw,480-horizon)
       ridge=a.canvas
     }
-    box(c,0,0,w,480,'#090942')
-    if(up<480) c.drawImage(ridge,0,Math.round(up))
-    c.globalAlpha=clamp(alt/680)
     box(c,0,0,w,480,'#060524')
+    if(up<480) c.drawImage(ridge,0,up)
     repeat(c,nebula,-travel*.03,alt*.19,true)
-    if(alt>165&&alt<880) {
-      c.globalAlpha=clamp((alt-165)/160)*clamp((880-alt)/220)
-      repeat(c,lights,-travel*.1,85+(alt-438)*.52)
-    }
-    c.globalAlpha=1
     repeat(c,far,-travel*.025,alt*.11,true)
-    if(alt>180) {
-      c.globalAlpha=clamp((alt-180)/240)
-      repeat(c,near,-travel*.15,alt*.46,true)
-      c.globalAlpha=1
-    }
-    const mx=Math.round(m+Math.min(w*.295,246)-clamp(alt/1100)*Math.min(w*.12,92))
-    const my=Math.round((w<410?184:107)-Math.min(alt*.22,135)+Math.max(0,alt-710)*.32-pan*.32)
-    const r=Math.round(clamp(w*.061,21,41)+clamp((alt-380)/740)*82)
-    if(my+r>-40) {
-      render.light(mx,my,r*9,.12,.08,.13)
-      c.drawImage(luna,mx-r,my-r,r*2,r*2)
-    }
-    if(alt>310) {
-      const y=Math.round(285+(alt-620)*.36)
-      const x=Math.round(m-Math.min(w*.46,260))
-      const size=Math.round(clamp(182-(alt-310)*.17,64,182))
-      c.globalAlpha=clamp((alt-310)/200)
+    // The aurora and nearby stars occupy a band above the treeline.
+    const band=Math.round(rise*.81)
+    if(band<780) repeat(c,lights,-travel*.1,band-265)
+    for(let y=band-near.height;y>-near.height;y-=near.height) repeat(c,near,-travel*.15,y)
+    const mx=Math.round(m+Math.min(w*.295,246)-clamp(rise/1100)*Math.min(w*.12,92))
+    const my=Math.round((w<410?184:107)-pan*.32)
+    const r=Math.round(clamp(w*.061,21,41)+clamp((rise-380)/740)*82)
+    render.light(mx,my,r*9,.12,.08,.13)
+    c.drawImage(luna,mx-r,my-r,r*2,r*2)
+    // Earth clears the left edge on the way back into the valley.
+    const size=Math.round(clamp(182-(alt-310)*.17,64,182))
+    const x=Math.round(m-Math.min(w*.46,260)-Math.max(0,850-rise)*(.36+w*.00065))
+    const y=Math.round(285+(alt-620)*.36)
+    if(x+size*1.5>0) {
       c.drawImage(earth,x-Math.floor(size/2),y,size,size)
-      c.globalAlpha=1
-      if(alt>500) render.light(x,y+size/2,size*3,.03,.13,.23)
+      render.light(x,y+size/2,size*3,.03,.13,.23)
     }
     for(let i=0;i<3;i++){
       const k=mod(t*.15+i*.39+.06,1)
@@ -169,9 +161,9 @@ export function scenery(image) {
       star(c,x,y,2)
       c.globalAlpha=1
     }
-    if(alt<350) {
-      const base=296+alt*1.78-pan
-      repeat(c,trees,m-300-travel*.23,268+alt*1.24-pan)
+    if(268+valley*1.24-pan<480) {
+      const base=296+valley*1.78-pan
+      repeat(c,trees,m-300-travel*.23,268+valley*1.24-pan)
       repeat(c,pines,m-305-travel*.55,base)
       if(title) christmasTrees(render,t)
       else if(base+205<480) box(c,0,base+205,w,480,'#080c30')
