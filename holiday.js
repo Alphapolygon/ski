@@ -75,6 +75,10 @@ function tree(seed) {
   return c.canvas
 }
 const trees=[tree(23),tree(9)]
+export function holidayFir(c,x,y,height,index=0) {
+  const width=Math.round(height*112/190)
+  c.drawImage(trees[index],x-Math.floor(width/2),y-height,width,height)
+}
 export function christmasTrees(render,t) {
   const c=render.ctx,w=c.canvas.width
   const scale=Math.min(1.05,w/480)
@@ -82,8 +86,8 @@ export function christmasTrees(render,t) {
   for(let i=0;i<2;i++) {
     const x=Math.round(i?w-gap:gap)
     const y=w>440?431:438
-    const h=Math.round(190*scale),b=Math.round(112*scale)
-    c.drawImage(trees[i],x-Math.floor(b/2),y-h,b,h)
+    const h=Math.round(190*scale)
+    holidayFir(c,x,y,h,i)
     render.light(x,y-h+14*scale,48+9*Math.sin(3*t+i),.42,.25,.04)
   }
 }

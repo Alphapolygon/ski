@@ -45,6 +45,7 @@ export function renderer(canvas) {
     light(x,y,size,r,g,b) {
       if(count>=64) return
       const w=screen.width,h=screen.height
+      if(size<=0||x+size/2<=0||x-size/2>=w||y+size/2<=0||y-size/2>=h) return
       data.set([(x-size/2)/w,(y-size/2)/h,size/w,size/h,r,g,b],7*count++)
     },
     present() {

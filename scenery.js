@@ -114,7 +114,9 @@ export function scenery(image) {
   }
   return function world(render,t,alt,travel,title,rise=0) {
     const c=render.ctx, w=c.canvas.width,m=w/2
-    const valley=alt*.17+rise*.64
+    // The distant skyline travels less than the course, keeping the
+    // valley in view behind the flags during the final approach.
+    const valley=alt*.11+rise*.32
     const pan=title?0:Math.round(148*clamp(1-valley/430))
     const up=Math.round(valley*.74)-pan
     if(!ridge||ridge.width!==w) {
@@ -143,9 +145,9 @@ export function scenery(image) {
     render.light(mx,my,r*9,.12,.08,.13)
     c.drawImage(luna,mx-r,my-r,r*2,r*2)
     // Earth clears the left edge on the way back into the valley.
-    const size=Math.round(clamp(182-(alt-310)*.17,64,182))
-    const x=Math.round(m-Math.min(w*.46,260)-Math.max(0,850-rise)*(.36+w*.00065))
-    const y=Math.round(285+(alt-620)*.36)
+    const size=Math.round(clamp(168-(alt-310)*.11,70,168))
+    const x=Math.round(m-Math.min(w*.328,260)-Math.max(0,870-rise)*(.36+w*.00065))
+    const y=Math.round(234+(alt-920)*.06)
     if(x+size*1.5>0) {
       c.drawImage(earth,x-Math.floor(size/2),y,size,size)
       render.light(x,y+size/2,size*3,.03,.13,.23)

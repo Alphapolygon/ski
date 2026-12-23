@@ -117,18 +117,59 @@ test('the approach, curved transition and takeoff share tangents',()=>{
   assert.ok(Math.abs(rampY(-16)/16-takeoffGrade)<.001)
 })
 
+test('orbital returns bring the hill into view early and scroll through contact',()=>{
+  for(const width of [218,854,1280]){
+    const r=approachRun(30)
+    const column=courseView(r,width).skierX
+    // Sample the snow at a fixed screen coordinate. The moving skier
+    // crosses successively lower parts of the hill on the way down.
+    const snowY=v=>v.originY+hillY((column-v.originX)/v.scale,v.knee)*v.scale
+    const targetY=v=>v.originY+hillY(r.touchdown,v.knee)*v.scale
+    while(r.phase==='ski'){
+      if(r.travel>=lip-20) r.lift()
+      r.tick(1/120)
+    }
+    while(r.speed>0) r.tick(1/120)
+    const apex=courseView(r,width)
+    let previous=apex
+    let entry,rate
+    while(r.phase==='air'){
+      const step=Math.min(1/120,r.remaining)
+      if(step<1e-8) break
+      r.tick(step)
+      const view=courseView(r,width)
+      if(snowY(view)<480) {
+        entry??=r.remaining
+        const speed=(snowY(previous)-snowY(view))/step
+        assert.ok(speed>12,'snow stopped moving at the original takeoff position')
+        assert.ok((targetY(previous)-targetY(view))/step>30,'landing patch stalled or reversed')
+        assert.ok(speed<(width===218?190:400),'hill entered too fast')
+        if(rate!==undefined) assert.ok(Math.abs(speed-rate)<10,'abrupt scroll speed change')
+        rate=speed
+      }
+      previous=view
+    }
+    assert.ok(entry>(width===218?3.5:3))
+    assert.ok(previous.feet-apex.feet>=125,'skier must drop through the frame')
+    assert.ok(previous.skierX-apex.skierX>55,'skier must travel forward')
+    assert.ok(Math.abs(previous.ground-previous.feet)<.001)
+  }
+})
+
 for(const [name,pushes,moves] of [['short',0,0],['regular',15,0],['moon',22,4],['orbital',30,0]]) {
   test(name+' jump keeps the touchdown surface visible and matches contact physics',()=>{
     const r=approachRun(pushes)
     const samples=[]
     let lastGap,closing=0
+    let startOfApproach
     while(r.phase!=='finish'){
       if(r.phase==='ski'&&pushes&&r.travel>=lip-20) r.lift()
       if(r.phase==='air'&&r.active<0&&r.count<moves) r.trick(r.count)
       if(r.phase==='air'&&r.speed<0&&r.remaining<=2) {
         const view=courseView(r,218)
+        startOfApproach??=view
         const gap=view.ground-view.feet
-        assert.equal(view.rise,0)
+        assert.ok(view.rise>=0&&view.rise<=r.height)
         assert.equal(view.sky,r.height)
         if(lastGap!==undefined) {
           const change=lastGap-gap
@@ -151,6 +192,7 @@ for(const [name,pushes,moves] of [['short',0,0],['regular',15,0],['moon',22,4],[
     assert.ok(Math.abs(contact.ground-contact.feet)<.01)
     assert.ok(Math.abs(contact.slope-landingSlope)<.001)
     assert.ok(contact.runout>0&&r.travel>lip)
+    assert.ok(contact.feet-startOfApproach.feet>(name==='short'?65:85))
     assert.ok(r.exitSpeed>0)
     if(name==='orbital') assert.ok(r.exitSpeed>200)
     for(const {width,view} of samples){

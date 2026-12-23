@@ -1,13 +1,14 @@
-import {box,clamp,disc,line,mod,star,random,panel,text,ice,gold,ink} from './pixels.js'
+import {box,disc,line,star,panel,text,ice,gold,ink} from './pixels.js'
 import {button,snow,sheet} from './ui.js'
 import {tricks,lip,maxSpeed} from './run.js'
-import {rampY,takeoffGrade} from './terrain.js'
+import {spray,wind} from './effects.js'
+import {skierPose} from './skier.js'
 import {drawSnow} from './snow.js'
 import {gift} from './holiday.js'
+import {finishArea} from './village.js'
+import {sectionLength} from './terrain.js'
 import {surface} from './renderer.js'
 
-const rand=random(31)
-const powder=Array.from({length:72},()=>[rand(),rand(),rand()])
 const tower=surface(34,112)
 for(let i=0;i<5;i++){
   line(tower,9,23+17*i,23,40+17*i,'#252356',2)
@@ -81,11 +82,23 @@ function sleigh(c,x,y) {
 }
 function results(c,m,r,record) {
   sheet(c,r.result)
-  const rows=[['PEAK',Math.floor(r.peak)+' M'],['TRICKS',r.count],['MOON BONUS',r.moon&&r.landing!=='crash'?'+5000':'-'],['LANDING',r.landing==='crash'?'WIPEOUT':r.landing==='perfect'?'+1500':'CLEAN']]
+  const crash=r.landing==='crash'
+  const rows=[
+    ['PEAK',Math.floor(r.peak)+' M'],
+    ['TRICKS X'+r.count,!crash&&r.trickPoints?'+'+r.trickPoints:'-'],
+    ['MOON BONUS',r.moon&&!crash?'+5000':'-'],
+    ['LANDING',crash?'WIPEOUT':r.landing==='perfect'?'+1500':'CLEAN']
+  ]
+  for(const side of [-1,1]) {
+    for(let i=0;i<4;i++) for(let j=0;j<3;j++)
+      box(c,m+side*79+i*4-8,94+j*4,4,4,(i+j)%2?ice:'#365097')
+  }
   for(let i=0;i<rows.length;i++){
     text(c,rows[i][0],m-76,136+18*i,1,ice,'left')
     text(c,rows[i][1],m+76,136+18*i,1,'white','right')
   }
+  box(c,m-76,209,152,1,'#33578b')
+  if(record) for(const side of [-1,1]) star(c,m+side*40,224,4,gold)
   text(c,record?'NEW BEST!':'FINAL SCORE',m,221,1,gold)
   text(c,r.score,m,240,3)
   if(r.rewards.length) {
@@ -101,58 +114,23 @@ export function course(render,t,r,touch,msg,record,skier,view) {
   const c=render.ctx,w=c.canvas.width,m=Math.round(w/2)
   if(r.phase==='results') { results(c,m,r,record);return }
   if(view.sky<480) snow(c,t,view.sky)
+  if(view.airborne) wind(c,r)
   if(view.sky>400) sleigh(c,Math.round(m+Math.min(w*.33,165)-(r.travel-lip)*.08),Math.round(108+(view.sky-795)*.83))
+  finishArea(render,t,view)
   drawSnow(render,view,lamp)
   const {slope,clearance,scale:size}=view
   const airborne=r.phase==='air'
-  const finished=r.phase==='finish'
-  const crashed=r.result==='CRASH'
-  const z=r.travel-lip
-  const leaving=airborne&&r.active<0&&r.brace===null?clamp(1-r.time/.22):0
-  const angle=airborne?r.pitch-Math.atan(takeoffGrade)*leaving**2:slope
+  const flatDistance=view.runout-view.knee-sectionLength
+  const {pose,frame,angle,spin=0,pivot:base=26}=skierPose(r,slope,t,flatDistance)
   // Use the ski bases as the pivot when matching the landing face.
-  const pivot=(crashed?12:26)*size
+  const pivot=base*size
   const y=Math.round(view.feet-pivot*Math.cos(angle)-clearance)
   const x=Math.round(view.skierX+Math.sin(angle)*pivot)
-  let pose=r.tucking?'tuck':finished?crashed?'crash':'land':'ski'
-  let frame=Math.floor(t*11)%8
-  const stroke=(r.time-r.lastPush)/.18
-  if(r.phase==='ski'&&!r.tucking&&stroke<1){
-    pose=r.pushes%2?'pushL':'pushR'
-    frame=Math.floor(stroke*8)
-  }
-  if(airborne) {
-    pose=r.move?r.move.pose??r.move.name.toLowerCase():r.brace!==null?'land':'air'
-    if(r.move) frame=Math.min(7,Math.floor(r.age/r.move.time*8))
-  }
-  if(r.phase!=='ready' && !crashed) {
-    // Kick powder off the ski tails, following the snow through the bend.
-    const tailX=airborne?x-9:view.skierX-28*Math.cos(slope)
-    const grade=Math.tan(slope)
-    const tailY=airborne?y+17*size:view.feet-2+(finished?-28*Math.sin(slope):rampY(z-28*Math.cos(slope))-rampY(z))
-    const drift=airborne?r.speed*.105:-19-44*grade
-    const spray=r.phase==='ski'?Math.min(1,r.rampSpeed/maxSpeed+.5*Math.max(0,1-stroke)):1
-    for(const [a,d,z] of powder) {
-      if(z>spray) continue
-      const p=mod(t*1.6+a,1)
-      const dx=p*(airborne?72:44)
-      const dy=p*(drift+(d-.5)*36)
-      box(c,tailX-dx,tailY+dy,z*2+1,z*2+1,r.move?(a<.45?gold:'#ff7796'):'#aafaff')
-    }
-    if(r.move) render.light(x-18,y+12,88,.23,.09,.04)
-    if(r.move?.sequence) {
-      const progress=r.age/r.move.time
-      const radius=48*size*Math.sin(Math.PI*progress)
-      for(let i=0;i<8;i++){
-        const a=(progress+i/8)*Math.PI*2
-        star(c,x+radius*Math.cos(a),y+radius*Math.sin(a),i%2?2:4,i%2?ice:gold)
-      }
-    }
-  }
+  spray(render,r,view,x,y)
   c.save()
   c.translate(x,y)
   c.scale(1.2*size,1.2*size)
-  skier(c,pose,frame,0,0,angle)
+  skier(c,pose,frame,0,0,angle+spin)
   c.restore()
   panel(c,m-103,10,160,40,ink,4)
   if(r.phase==='ready'||r.phase==='ski') speedometer(c,r,m-103)
@@ -166,8 +144,14 @@ export function course(render,t,r,touch,msg,record,skier,view) {
   panel(c,m+69,10,34,36,ink)
   for(const dx of [80,89]) box(c,m+dx,21,5,14,'white')
   if(airborne) {
-    const multiplier=r.combo>1?'X'+r.combo+' ':''
-    if(r.move||multiplier) text(c,multiplier+(r.move?.name??'COMBO'),m,61,2,r.move?.sequence?ice:gold,'center','outline')
+    const elapsed=r.time-r.lastTrickAt
+    if(r.move) {
+      text(c,r.move.name,m,56,2,r.move.sequence?ice:gold,'center','outline')
+    } else if(elapsed<.65) {
+      const points=r.combo*r.last.points
+      const prefix=r.combo>1?'X'+r.combo+' ':''
+      text(c,prefix+'+'+points,m,58-Math.min(4,elapsed*24),2,'#83ffaf','center','outline')
+    } else if(r.combo>1) text(c,'X'+r.combo+' COMBO',m,56,2,gold,'center','outline')
   }
   if(msg) text(c,msg,m,airborne?264:83,2,gold,'center','outline')
   controls(c,r,touch,m,skier)

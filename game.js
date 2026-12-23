@@ -7,7 +7,7 @@ import {spriteSheet} from './skier.js'
 import {course} from './course.js'
 import {courseView} from './terrain.js'
 import {Run,tricks,actionCooldown} from './run.js'
-import {play,audio} from './audio.js'
+import {play,audio,motionSound} from './audio.js'
 import {text,ice} from './pixels.js'
 
 const render=renderer(document.getElementById('screen'))
@@ -30,7 +30,7 @@ let best=load('best'),sound=!load('mute'),touch=matchMedia('(pointer:coarse)').m
 let skin=load('skin')
 if(!available(skin,best)) skin=0
 let preview=skin,skier=spriteSheet(skin)
-let mode='home',r,record,message='',expires=0,t=0,last=0,layout='',held=null
+let mode='home',r,record,message='',expires=0,t=0,last=0,lastDraw=0,layout='',held=null
 function resize(){
   const ratio=main.clientWidth/main.clientHeight
   const w=Math.min(1280,Math.max(218,Math.round(ratio*240)*2))
@@ -78,6 +78,7 @@ function toggle() {
 function pause() {
   if(mode==='game'&&r.phase!=='results') {
     if(held!==null) release(held,true)
+    motionSound(null)
     mode='pause'
     held=null
   } else if(mode==='pause') mode='game'
@@ -245,21 +246,25 @@ window.addEventListener('keyup',e=>{
 })
 function blur(){
   if(mode==='game'&&['ski','air'].includes(r.phase)) pause()
-  last=0
+  last=lastDraw=0
 }
 window.addEventListener('blur',blur)
 document.addEventListener('visibilitychange',()=>{if(document.hidden) blur()})
 function frame(now) {
-  // On high-refresh displays avoid redrawing identical pixels between poses.
-  const interval=mode==='game'&&r.phase!=='results'?15:30
-  if(last && now>last && now-last<interval && layout) {
-    requestAnimationFrame(frame)
-    return
-  }
   const dt=last?Math.min(.1,(now-last)/1000):0
   last=now
   if(mode!=='pause') t+=dt
-  if(mode==='game') for(let remaining=dt;remaining>0;remaining-=1/120) r.tick(Math.min(remaining,1/120))
+  // Process input and movement at the display cadence even on frames
+  // where we can skip the canvas upload. Keep active play at 60–90 Hz
+  // on common 60/90/120/144/165 Hz screens.
+  if(mode==='game') for(let remaining=dt;remaining>1e-10;remaining-=1/120) r.tick(Math.min(remaining,1/120))
+  const active=mode==='game'&&r.phase!=='ready'&&r.phase!=='results'
+  if(lastDraw&&now>lastDraw&&now-lastDraw<(active?10.5:30)&&layout) {
+    requestAnimationFrame(frame)
+    return
+  }
+  lastDraw=now
+  motionSound(mode==='game'?r:null)
   if(t>expires) message=''
   const c=render.ctx,w=c.canvas.width,m=w/2
   const menu=mode==='home'||mode==='guide'||mode==='skins'

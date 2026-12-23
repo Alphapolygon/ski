@@ -29,6 +29,8 @@ export class Run {
     this.phase='ready'
     this.time=this.height=this.peak=this.speed=this.score=this.travel=0
     this.combo=this.count=this.age=this.bonus=0
+    this.trickPoints=0
+    this.lastTrickAt=-Infinity
     this.used=new Set()
     this.history=[]
     this.move=null
@@ -114,13 +116,27 @@ export class Run {
     return this.brace===null ? 0 : Math.min(1.48,landingSlope+3*(this.time-this.brace-.22))
   }
   tick(dt) {
-    if(this.phase==='ready'||this.phase==='results') return
+    if(dt<=0||this.phase==='ready'||this.phase==='results') return
     this.time+=dt
     if(this.phase==='ski') {
       const previous=this.rampSpeed
-      this.accelerate(downhill*dt)
-      this.travel=Math.min(lip,this.travel+3*dt*(previous+this.rampSpeed)/2)
-      if(this.travel<lip) return
+      const remaining=(lip-this.travel)/3
+      const accelerating=Math.min(dt,(maxSpeed-previous)/downhill)
+      const gain=downhill*accelerating
+      const travel=previous*dt+gain*(dt-accelerating/2)
+      if(travel<remaining) {
+        this.accelerate(gain)
+        this.travel+=3*travel
+        return
+      }
+      // Integrate only up to the lip, then spend the rest of the tick
+      // airborne. Ramp speed can reach the cap part way through a tick.
+      const endSpeed=Math.min(maxSpeed,Math.sqrt(previous**2+2*downhill*remaining))
+      const acceleratingTime=(endSpeed-previous)/downhill
+      const coastDistance=remaining-(endSpeed+previous)*acceleratingTime/2
+      const excess=dt-acceleratingTime-coastDistance/endSpeed
+      this.accelerate(endSpeed-previous)
+      this.travel=lip
       // Without a release on the gold section the lip gives a small hop.
       this.pressedAt=null
       const distance=lip-(this.release??0)
@@ -130,15 +146,24 @@ export class Run {
       this.phase='air'
       this.time=0
       this.event('jump')
+      if(excess>1e-10) this.tick(excess)
     } else if(this.phase==='air') {
+      // A landing is judged when the skis meet the hill, before any
+      // unused time in this frame carries the skier down the slope.
+      const contact=this.speed<0&&this.height+dt*(this.speed-gravity*dt/2)<=1e-9
+      const excess=contact?Math.max(0,dt-this.remaining):0
+      this.time-=excess
+      dt-=excess
       this.travel=lip+this.flightX(this.time)
       // Integrate lift for only the rising portion of this step. No
       // impulse on trick completion and no extra hang time on descent.
       const glide=Math.min(dt,this.glideTime)
       const rise=dt*(this.speed-gravity*dt/2)+trickLift*glide*(dt-glide/2)
-      this.height=Math.max(0,this.height+rise)
-      this.peak=Math.max(this.height,this.peak)
+      this.height=contact?0:Math.max(0,this.height+rise)
+      const climbing=this.speed>0
       this.speed+=trickLift*glide-gravity*dt
+      const apex=climbing&&this.speed<0?this.height+this.speed**2/(2*gravity):this.height
+      this.peak=Math.max(apex,this.peak)
       if(!this.moon && this.peak>=1000) {
         this.moon=true
         this.score+=5000
@@ -158,10 +183,11 @@ export class Run {
         this.bonus=crash?0:Math.floor(this.peak)+(this.landing==='perfect'?1500:0)
         this.score=crash?0:this.score+this.bonus
         this.event('finish')
+        if(excess>0) this.tick(excess)
       } else if(this.active>=0) {
         this.age+=dt
         const trick=this.move
-        if(this.age>=trick.time) {
+        if(this.age>=trick.time-1e-10) {
           const fresh=!this.used.has(this.active)
           if(trick.sequence) this.history.length=0
           else {
@@ -174,14 +200,18 @@ export class Run {
           this.used.add(this.active)
           this.count++
           this.active=-1
-          this.score+=this.combo*trick.points
+          const points=this.combo*trick.points
+          this.lastTrickAt=this.time
+          this.trickPoints+=points
+          this.score+=points
           this.event(fresh&&this.speed>0?'boost':'points')
         }
       }
     } else if(this.phase==='finish') {
       // Accelerate down the face, then brake on the flat before results.
-      const speed=this.landing==='crash'?90*Math.max(0,1-this.time*2):
-        Math.min(318,this.exitSpeed+this.time*650)*Math.min(1,Math.max(0,(1.34-this.time)*3))
+      const middle=this.time-dt/2
+      const speed=this.landing==='crash'?this.exitSpeed*Math.exp(-4.2*middle):
+        Math.min(318,this.exitSpeed+middle*650)*Math.min(1,Math.max(0,(1.34-middle)*3))
       this.travel+=dt*speed
       if(this.time>=1.34) this.phase='results'
     }

@@ -92,6 +92,40 @@ test('pushes accelerate travel and a capped, well-timed launch reaches orbit una
   assert.equal(full.landing,'perfect')
 })
 
+test('the same inputs give the same flight and landing between 20 and 240 Hz',()=>{
+  let reference
+  for(const fps of [20,30,60,90,120,144,240]){
+    const r=new Run()
+    function wait(seconds) {
+      for(let left=seconds;left>1e-10;left-=1/fps) r.tick(Math.min(left,1/fps))
+    }
+    for(let i=0;i<30;i++){
+      r.press()
+      wait(.05)
+      r.lift()
+      wait(.10)
+    }
+    r.press()
+    wait(.83)
+    r.lift()
+    wait(.2)
+    for(let i=0;i<4;i++){
+      r.trick(i)
+      wait(.77)
+    }
+    const duration=r.time+r.remaining
+    wait(r.remaining-.22)
+    r.press()
+    wait(.25)
+    assert.ok(Math.abs(r.time-.03)<1e-8,'carry the last fraction of a frame into the runout')
+    assert.equal(r.landing,'perfect')
+    assert.equal(r.count,4)
+    const values=[r.release,duration,r.peak,r.speed,r.score]
+    reference??=values
+    values.forEach((value,i)=>assert.ok(Math.abs(value-reference[i])<1e-7))
+  }
+})
+
 test('duplicate and cancelled presses add no speed or jump',()=>{
   const r=new Run()
   r.press()

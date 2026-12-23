@@ -251,11 +251,17 @@ export function drawSnow(render,v,lamp) {
     if(y>=bottom) break
     drawTile(section(x,v.knee),x,y)
   }
-  if(v.airborne&&v.ground<380&&v.runout>dx) {
-    const span=Math.round(32*clamp(1-(v.ground-v.feet)/140))
+  // Project the shadow onto the actual curve under the bindings. Keep
+  // it on the snow during the rollout instead of dropping it at impact.
+  if(v.runout>dx) {
+    const near=clamp(1-(v.ground-v.feet)/172)
+    const span=Math.round(29*near*Math.cos(v.slope)*s)
     for(let i=-span;i<span;i++){
-      const x=Math.round(v.runout)+i
-      box(c,screenX(x),screenY(hillY(x,v.knee))-1,1,3,'#34549970')
+      const x=v.runout+i/s
+      const h=Math.round(5*near*Math.sqrt(1-(i/span)**2))
+      const y=screenY(hillY(x,v.knee))
+      box(c,v.skierX+i,y-h+2,1,2*h,'#506ab84a')
+      if(h>=3) box(c,v.skierX+i,y+4-h,1,2*h-4,'#293c8959')
     }
   }
 }
